@@ -1,0 +1,5 @@
+*.js linguist-language=golang
+*.css linguist-language=golang
+*.html linguist-language=golang
+# 文本统一使用 LF，防止跨平台检出时改变脚本和源码的换行格式。
+* text=auto eol=lf

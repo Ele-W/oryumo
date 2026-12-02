@@ -1,0 +1,1 @@
+此目录由 apps/desktop 的 npm run build 写入。生成的 index.html 和 assets 已加入 Git 忽略。

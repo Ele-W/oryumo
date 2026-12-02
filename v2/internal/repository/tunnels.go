@@ -1,0 +1,220 @@
+package repository
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"strconv"
+	"time"
+
+	"github.com/Ele-W/nexio/v2/internal/auth"
+	"github.com/Ele-W/nexio/v2/internal/domain"
+)
+
+// tunnelColumns 统一读取字段，避免列表、详情和版本快照发生字段漂移。
+const tunnelColumns = `id,device_id,name,protocol,target,public_endpoint,enabled,version,state,created_at,applied_version,last_error`
+
+// scanner 使普通查询和事务查询共用同一个解码函数。
+type scanner interface{ Scan(...any) error }
+
+// scanTunnel 不读取所有者字段，避免将内部授权标识带入客户端模型。
+func scanTunnel(row scanner) (domain.Tunnel, error) {
+	var t domain.Tunnel
+	err := row.Scan(&t.ID, &t.DeviceID, &t.Name, &t.Protocol, &t.Target, &t.PublicEndpoint, &t.Enabled, &t.Version, &t.State, &t.CreatedAt, &t.AppliedVersion, &t.LastError)
+	return t, resourceError(err)
+}
+
+// Tunnels 对列表同样应用账户范围；不能先全量读取再在 HTTP 层过滤。
+func (s *Store) Tunnels(ctx context.Context, owner string) ([]domain.Tunnel, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+tunnelColumns+` FROM tunnels WHERE owner_user_id=? ORDER BY created_at DESC,id`, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []domain.Tunnel{}
+	for rows.Next() {
+		t, err := scanTunnel(rows)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, t)
+	}
+	return list, rows.Err()
+}
+
+// Tunnel 根据会话所有者查询；不存在与其他账户持有的 ID 返回相同错误。
+func (s *Store) Tunnel(ctx context.Context, owner, id string) (domain.Tunnel, error) {
+	return scanTunnel(s.db.QueryRowContext(ctx, `SELECT `+tunnelColumns+` FROM tunnels WHERE id=? AND owner_user_id=?`, id, owner))
+}
+
+// revision 在同一事务写入配置快照、待处理事件和脱敏审计。
+func revision(ctx context.Context, tx *sql.Tx, owner, action string, t domain.Tunnel) error {
+	b, err := json.Marshal(t)
+	if err != nil {
+		return err
+	}
+	now := time.Now().Unix()
+	if _, err = tx.ExecContext(ctx, `INSERT INTO config_revisions(owner_user_id,tunnel_id,version,snapshot,created_at) VALUES(?,?,?,?,?)`, owner, t.ID, t.Version, string(b), now); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO outbox_events(owner_user_id,tunnel_id,version,created_at) VALUES(?,?,?,?)`, owner, t.ID, t.Version, now); err != nil {
+		return err
+	}
+	return audit(ctx, tx, owner, action, t.ID)
+}
+
+// CreateTunnel 归属、配额、入口唯一占用和初始版本在一个事务中完成。
+func (s *Store) CreateTunnel(ctx context.Context, owner string, in domain.TunnelInput, endpoint string, limit int) (domain.Tunnel, error) {
+	id, err := auth.Secret()
+	if err != nil {
+		return domain.Tunnel{}, err
+	}
+	t := domain.Tunnel{ID: id, DeviceID: in.DeviceID, Name: in.Name, Protocol: in.Protocol, Target: in.Target, PublicEndpoint: endpoint, Enabled: in.Enabled, Version: 1, State: "pending_engine", CreatedAt: time.Now().Unix()}
+	if !t.Enabled {
+		t.State = "paused"
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return t, err
+	}
+	defer tx.Rollback()
+	var status string
+	if err = tx.QueryRowContext(ctx, `SELECT status FROM devices WHERE id=? AND owner_user_id=? AND status!='revoked'`, in.DeviceID, owner).Scan(&status); err != nil {
+		return t, resourceError(err)
+	}
+	var count int
+	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM tunnels WHERE owner_user_id=?`, owner).Scan(&count); err != nil {
+		return t, err
+	}
+	if count >= limit {
+		return t, domain.ErrQuota
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO tunnels(id,owner_user_id,device_id,name,protocol,target,public_endpoint,enabled,version,state,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, t.ID, owner, t.DeviceID, t.Name, t.Protocol, t.Target, t.PublicEndpoint, t.Enabled, t.Version, t.State, t.CreatedAt); err != nil {
+		return t, err
+	}
+	kind, value := "tcp", strconv.Itoa(in.PublicPort)
+	if in.Protocol == "http" {
+		kind, value = "http", endpoint
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO public_bindings(kind,value,tunnel_id) VALUES(?,?,?)`, kind, value, t.ID); err != nil {
+		return t, constraint(err)
+	}
+	if err = revision(ctx, tx, owner, "tunnel.create", t); err != nil {
+		return t, err
+	}
+	return t, tx.Commit()
+}
+
+// UpdateTunnel 在事务内比较版本，失效页面不能覆盖他人刚保存的配置。
+func (s *Store) UpdateTunnel(ctx context.Context, owner, id string, in domain.TunnelUpdate) (domain.Tunnel, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return domain.Tunnel{}, err
+	}
+	defer tx.Rollback()
+	t, err := scanTunnel(tx.QueryRowContext(ctx, `SELECT `+tunnelColumns+` FROM tunnels WHERE id=? AND owner_user_id=?`, id, owner))
+	if err != nil {
+		return t, err
+	}
+	if t.Version != in.Version {
+		return t, domain.ErrConflict
+	}
+	if t.State == "device_revoked" {
+		return t, domain.ErrConflict
+	}
+	t.Name, t.Target, t.Enabled = in.Name, in.Target, in.Enabled
+	t.Version++
+	t.State = "pending_engine"
+	t.LastError = ""
+	if _, err = tx.ExecContext(ctx, `UPDATE tunnels SET name=?,target=?,enabled=?,version=?,state=?,last_error='' WHERE id=? AND owner_user_id=?`, t.Name, t.Target, t.Enabled, t.Version, t.State, id, owner); err != nil {
+		return t, err
+	}
+	if err = revision(ctx, tx, owner, "tunnel.update", t); err != nil {
+		return t, err
+	}
+	return t, tx.Commit()
+}
+
+// Revisions 在查询快照前先验证隧道归属，不能通过历史接口绕过隔离。
+func (s *Store) Revisions(ctx context.Context, owner, id string) ([]domain.Revision, error) {
+	if _, err := s.Tunnel(ctx, owner, id); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT version,snapshot,created_at FROM config_revisions WHERE tunnel_id=? AND owner_user_id=? ORDER BY version DESC LIMIT 100`, id, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []domain.Revision{}
+	for rows.Next() {
+		var r domain.Revision
+		var snapshot string
+		if err = rows.Scan(&r.Version, &snapshot, &r.CreatedAt); err != nil {
+			return nil, err
+		}
+		if err = json.Unmarshal([]byte(snapshot), &r.Snapshot); err != nil {
+			return nil, err
+		}
+		list = append(list, r)
+	}
+	return list, rows.Err()
+}
+
+// RevokeDevice 同时撤销所有本设备凭据并将关联隧道变更纳入版本与事件事务。
+// 用例层在提交后断开 V2 引擎连接；旧版 nexio-client 的连接不由此独立模块管理。
+func (s *Store) RevokeDevice(ctx context.Context, owner, id string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var status string
+	if err = tx.QueryRowContext(ctx, `SELECT status FROM devices WHERE id=? AND owner_user_id=?`, id, owner).Scan(&status); err != nil {
+		return resourceError(err)
+	}
+	if status == "revoked" {
+		return nil
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE devices SET status='revoked' WHERE id=? AND owner_user_id=?`, id, owner); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM enrollment_codes WHERE device_id=? AND owner_user_id=?`, id, owner); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM device_credentials WHERE device_id=? AND owner_user_id=?`, id, owner); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT `+tunnelColumns+` FROM tunnels WHERE device_id=? AND owner_user_id=?`, id, owner)
+	if err != nil {
+		return err
+	}
+	list := []domain.Tunnel{}
+	for rows.Next() {
+		t, scanErr := scanTunnel(rows)
+		if scanErr != nil {
+			rows.Close()
+			return scanErr
+		}
+		list = append(list, t)
+	}
+	rowErr := rows.Err()
+	rows.Close()
+	if rowErr != nil {
+		return rowErr
+	}
+	for _, t := range list {
+		t.Version++
+		t.Enabled = false
+		t.State = "device_revoked"
+		if _, err = tx.ExecContext(ctx, `UPDATE tunnels SET enabled=0,state=?,version=? WHERE id=? AND owner_user_id=?`, t.State, t.Version, t.ID, owner); err != nil {
+			return err
+		}
+		if err = revision(ctx, tx, owner, "tunnel.device_revoke", t); err != nil {
+			return err
+		}
+	}
+	if err = audit(ctx, tx, owner, "device.revoke", id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

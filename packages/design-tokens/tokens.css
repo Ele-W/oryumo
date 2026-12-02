@@ -1,0 +1,18 @@
+/* 沿用评审原型：石墨中性色、靛蓝强调、列表上下间距 10px、面板圆角 11px。 */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #17181c);
+  --soft: light-dark(#f7f8fa, #1d1f25);
+  --side: light-dark(#f4f5f7, #14151a);
+  --text: light-dark(#20242e, #ededf1);
+  --muted: light-dark(#687080, #a5aabb);
+  --line: light-dark(#e6e8ee, #30323b);
+  --accent: light-dark(#5356db, #9295ff);
+  --accent-text: light-dark(#fff, #15152b);
+  --accent-soft: light-dark(#eeeffe, #282943);
+  --warn: light-dark(#94600a, #edc274);
+  --warn-bg: light-dark(#fff7e7, #382f20);
+  --bad: light-dark(#b54747, #ff9c9c);
+  --radius-panel: 11px;
+  --row-padding: 10px;
+}

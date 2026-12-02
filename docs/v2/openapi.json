@@ -1,0 +1,1256 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "NEXIO V2 TCP/HTTP 管理与运行 API",
+    "version": "0.2.0",
+    "description": "管理 API 保存期望配置，独立 Engine 和 Agent 完成实际转发；依据 applied_version、state 与 last_error 判断生效情况。"
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "与控制台同源"
+    }
+  ],
+  "paths": {
+    "/api/v2/auth/login": {
+      "post": {
+        "summary": "登录，设置会话与 CSRF Cookie",
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/User"
+                    }
+                  },
+                  "required": [
+                    "user"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password"
+                  }
+                },
+                "required": [
+                  "username",
+                  "password"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/session": {
+      "get": {
+        "summary": "读取当前账户、策略与能力",
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-NEXIO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/auth/logout": {
+      "post": {
+        "summary": "撤销当前浏览器会话",
+        "responses": {
+          "204": {
+            "description": "操作完成，无响应体"
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-NEXIO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/devices": {
+      "get": {
+        "summary": "读取本账户设备",
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Device"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-NEXIO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "创建设备并签发短时登记码",
+        "responses": {
+          "201": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "device": {
+                      "$ref": "#/components/schemas/Device"
+                    },
+                    "enrollment_code": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "expires_in": {
+                      "type": "integer",
+                      "const": 600
+                    }
+                  },
+                  "required": [
+                    "device",
+                    "enrollment_code",
+                    "expires_in"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-NEXIO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "windows",
+                      "macos",
+                      "linux",
+                      "other"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "platform"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/devices/{id}/enrollment": {
+      "post": {
+        "summary": "更新待登记设备的一次性码",
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrollment"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "X-NEXIO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/devices/{id}/revoke": {
+      "post": {
+        "summary": "撤销设备凭据并同步断开控制、数据连接与公开入口",
+        "responses": {
+          "204": {
+            "description": "操作完成，无响应体"
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "X-NEXIO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/devices/enroll": {
+      "post": {
+        "summary": "一次性兑换设备身份凭据",
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "device_id": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "device_token": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "required": [
+                    "device_id",
+                    "device_token"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/agent/identity": {
+      "get": {
+        "summary": "验证设备身份，不报告在线状态",
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "device_id": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "required": [
+                    "device_id"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ]
+      }
+    },
+    "/api/v2/tunnels": {
+      "get": {
+        "summary": "读取本账户隧道",
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Tunnel"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-NEXIO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "保存配置并异步应用到真实穿透引擎",
+        "responses": {
+          "201": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tunnel"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-NEXIO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TunnelInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/tunnels/{id}": {
+      "get": {
+        "summary": "读取本账户隧道与版本 ETag",
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tunnel"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "带引号的版本号；修改时仍须在请求体提交 version。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "X-NEXIO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ]
+      },
+      "patch": {
+        "summary": "按版本保存并异步应用；暂停同步停止入口，最终状态按回执刷新",
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tunnel"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "X-NEXIO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TunnelUpdate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/tunnels/{id}/revisions": {
+      "get": {
+        "summary": "读取本账户隧道最近一百个版本",
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Revision"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "X-NEXIO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/activity": {
+      "get": {
+        "summary": "读取本账户最近一百条脱敏活动",
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AuditEvent"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-NEXIO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "User": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username"
+        ]
+      },
+      "Device": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "windows",
+              "macos",
+              "linux",
+              "other"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "registered",
+              "revoked"
+            ]
+          },
+          "created_at": {
+            "type": "integer"
+          },
+          "online": {
+            "type": "boolean",
+            "description": "当前是否存在 V2 控制连接，不等同于目标服务健康。"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "platform",
+          "status",
+          "created_at",
+          "online"
+        ]
+      },
+      "Tunnel": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "device_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "tcp",
+              "http"
+            ]
+          },
+          "target": {
+            "type": "string"
+          },
+          "public_endpoint": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending_engine",
+              "waiting_device",
+              "running",
+              "apply_failed",
+              "paused",
+              "device_revoked"
+            ]
+          },
+          "created_at": {
+            "type": "integer"
+          },
+          "applied_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "当前实际生效版本，0 表示没有活动版本。"
+          },
+          "last_error": {
+            "type": "string",
+            "description": "脱敏应用失败原因。"
+          },
+          "access_url": {
+            "type": "string",
+            "description": "TCP 主机:端口，或包含 HTTP 公网端口的完整 URL。"
+          }
+        },
+        "required": [
+          "id",
+          "device_id",
+          "name",
+          "protocol",
+          "target",
+          "public_endpoint",
+          "enabled",
+          "version",
+          "state",
+          "created_at",
+          "applied_version",
+          "last_error",
+          "access_url"
+        ]
+      },
+      "Policy": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "public_host": {
+            "type": "string"
+          },
+          "domain_suffix": {
+            "type": "string"
+          },
+          "port_min": {
+            "type": "integer"
+          },
+          "port_max": {
+            "type": "integer"
+          },
+          "device_limit": {
+            "type": "integer"
+          },
+          "tunnel_limit": {
+            "type": "integer"
+          },
+          "http_port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          }
+        },
+        "required": [
+          "public_host",
+          "domain_suffix",
+          "port_min",
+          "port_max",
+          "device_limit",
+          "tunnel_limit",
+          "http_port"
+        ]
+      },
+      "Enrollment": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enrollment_code": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "expires_in": {
+            "type": "integer",
+            "const": 600
+          }
+        },
+        "required": [
+          "enrollment_code",
+          "expires_in"
+        ]
+      },
+      "Revision": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/Tunnel"
+          },
+          "created_at": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "snapshot",
+          "created_at"
+        ]
+      },
+      "AuditEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "action": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "resource_id",
+          "created_at"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "TunnelInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "tcp",
+              "http"
+            ]
+          },
+          "target": {
+            "type": "string"
+          },
+          "public_port": {
+            "type": "integer"
+          },
+          "subdomain": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "device_id",
+          "name",
+          "protocol",
+          "target",
+          "enabled"
+        ]
+      },
+      "TunnelUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "target": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "name",
+          "target",
+          "enabled",
+          "version"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/User"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/Policy"
+          },
+          "capabilities": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "engine": {
+                "type": "boolean",
+                "description": "当前管理面是否已连接真实转发引擎。"
+              },
+              "device_registration": {
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "required": [
+              "engine",
+              "device_registration"
+            ]
+          }
+        },
+        "required": [
+          "user",
+          "policy",
+          "capabilities"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "cookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "nexio_v2_session"
+      },
+      "csrfToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-CSRF-Token"
+      },
+      "deviceToken": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

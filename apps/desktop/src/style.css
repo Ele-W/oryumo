@@ -1,0 +1,42 @@
+/* 桌面沿用评审原型的石墨/靛蓝令牌、11px 面板圆角和 10px 列表间距。 */
+body { overflow: hidden; }
+.desktop-shell { height: 100dvh; min-height: 0; grid-template-columns: 190px minmax(0, 1fr); }
+.desktop-shell .sidebar { padding-top: 20px; }
+.desktop-shell .main { overflow: hidden; }
+.desktop-shell .page-body { overflow: auto; }
+.desktop-shell .page-head { padding: 20px 26px; }
+.desktop-shell .page-body { padding: 0 26px 20px; }
+.desktop-shell .page-body > .form-error { margin-bottom: 16px; }
+.desktop-shell .topbar { height: 45px; flex-shrink: 0; padding: 0 24px; }
+.desktop-shell .footer { flex-shrink: 0; }
+.desktop-shell .sidebar-bottom { overflow-wrap: anywhere; }
+.desktop-login { height: 100dvh; overflow-y: auto; padding: 20px; }
+.desktop-login .login-card { width: min(460px, 100%); padding: 26px; }
+.desktop-login .login-card form { gap: 12px; margin-top: 20px; }
+.desktop-login h1 { margin-top: 20px; }
+.desktop-login details { color: var(--muted); font-size: 12px; }
+.desktop-login details .fields { padding: 12px 0 0; gap: 10px; }
+.connection-card { padding: 20px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--soft); display: grid; gap: 18px; }
+.connection-title { display: flex; gap: 12px; align-items: center; }
+.connection-title > .badge { margin-left: auto; }
+.connection-title h2 { font-size: 17px; }
+.device-icon { width: 42px; height: 42px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); border-radius: 9px; }
+.device-icon svg { width: 22px; height: 22px; }
+.connection-meta { display: flex; gap: 40px; }
+.connection-meta > span { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.connection-meta strong { color: var(--text); font-size: 13px; font-weight: 500; }
+.connection-actions { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.connection-actions p { font-size: 12px; }
+.enroll-row { display: flex; align-items: flex-end; gap: 10px; }
+.enroll-row label { flex: 1; }
+.desktop-tunnels { margin-top: 24px; }
+.section-heading { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 12px; }
+.section-heading h2 { font-size: 16px; }
+.section-heading input { width: 240px; }
+.desktop-tunnel-row { display: flex; align-items: center; gap: 12px; padding: var(--row-padding) 0; border-bottom: 1px solid var(--line); }
+.protocol-mark { color: var(--accent); background: var(--accent-soft); border-radius: 7px; width: 34px; height: 34px; display: grid; place-items: center; font-size: 10px; flex-shrink: 0; }
+.desktop-tunnel-name { min-width: 0; flex: 1; }
+.desktop-tunnel-name small { display: block; overflow-wrap: anywhere; }
+.desktop-tunnel-name .mono { max-width: 380px; }
+.settings-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+@media (max-width: 850px) { .desktop-shell { grid-template-columns: 170px minmax(0, 1fr); } .desktop-shell .page-body { padding-left: 20px; padding-right: 20px; } .desktop-tunnel-row { flex-wrap: wrap; } .desktop-tunnel-row .row-actions { margin-left: auto; } .desktop-tunnel-row > .badge { margin-left: 46px; } }

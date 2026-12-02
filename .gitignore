@@ -1,0 +1,19 @@
+.idea
+# 仅忽略根目录可执行文件，不能匹配同名源码目录。
+/nexio
+/nexio.exe
+/nexio-client
+/nexio-client.exe
+
+# V2 的本地工具链、数据库、构建产物与验证报告不纳入版本管理。
+/.tools/
+/.verification/
+/v2/data/
+/v2/bin/
+/apps/web/node_modules/
+/apps/web/dist/
+/apps/web/.verification/
+/apps/desktop/node_modules/
+/apps/desktop/.verification/
+/v2/internal/desktopui/web/index.html
+/v2/internal/desktopui/web/assets/

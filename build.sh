@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+export VERSION=0.26.10
+export GOPROXY=direct
+
+sudo apt-get update
+sudo apt-get install gcc-mingw-w64-i686 gcc-multilib
+env GOOS=windows GOARCH=386 CGO_ENABLED=1 CC=i686-w64-mingw32-gcc go build -ldflags "-s -w -extldflags -static -extldflags -static" -buildmode=c-shared -o nexio-client_sdk.dll cmd/nexio-client/sdk.go
+env GOOS=linux GOARCH=386 CGO_ENABLED=1 CC=gcc go build -ldflags "-s -w -extldflags -static -extldflags -static" -buildmode=c-shared -o nexio-client_sdk.so cmd/nexio-client/sdk.go
+tar -czvf nexio-client_sdk.tar.gz nexio-client_sdk.dll nexio-client_sdk.so nexio-client_sdk.h
+
+wget https://github.com/upx/upx/releases/download/v3.95/upx-3.95-amd64_linux.tar.xz
+tar -xvf upx-3.95-amd64_linux.tar.xz
+cp upx-3.95-amd64_linux/upx ./
+
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "-s -w -extldflags -static -extldflags -static"  ./cmd/nexio-client/nexio-client.go
+tar -czvf linux_amd64_client.tar.gz nexio-client conf/nexio-client.conf conf/multi_account.conf
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=386 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio-client/nexio-client.go
+tar -czvf linux_386_client.tar.gz nexio-client conf/nexio-client.conf conf/multi_account.conf
+
+
+CGO_ENABLED=0 GOOS=freebsd GOARCH=386 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio-client/nexio-client.go
+tar -czvf freebsd_386_client.tar.gz nexio-client conf/nexio-client.conf conf/multi_account.conf
+
+
+CGO_ENABLED=0 GOOS=freebsd GOARCH=amd64 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio-client/nexio-client.go
+tar -czvf freebsd_amd64_client.tar.gz nexio-client conf/nexio-client.conf conf/multi_account.conf
+
+
+CGO_ENABLED=0 GOOS=freebsd GOARCH=arm go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio-client/nexio-client.go
+tar -czvf freebsd_arm_client.tar.gz nexio-client conf/nexio-client.conf conf/multi_account.conf
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio-client/nexio-client.go
+tar -czvf linux_arm_v7_client.tar.gz nexio-client conf/nexio-client.conf conf/multi_account.conf
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=6 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio-client/nexio-client.go
+tar -czvf linux_arm_v6_client.tar.gz nexio-client conf/nexio-client.conf conf/multi_account.conf
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=5 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio-client/nexio-client.go
+tar -czvf linux_arm_v5_client.tar.gz nexio-client conf/nexio-client.conf conf/multi_account.conf
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio-client/nexio-client.go
+tar -czvf linux_arm64_client.tar.gz nexio-client conf/nexio-client.conf conf/multi_account.conf
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=mips64 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio-client/nexio-client.go
+tar -czvf linux_mips64_client.tar.gz nexio-client conf/nexio-client.conf conf/multi_account.conf
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=mips64le go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio-client/nexio-client.go
+tar -czvf linux_mips64le_client.tar.gz nexio-client conf/nexio-client.conf conf/multi_account.conf
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=mipsle go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio-client/nexio-client.go
+tar -czvf linux_mipsle_client.tar.gz nexio-client conf/nexio-client.conf conf/multi_account.conf
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=mips go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio-client/nexio-client.go
+tar -czvf linux_mips_client.tar.gz nexio-client conf/nexio-client.conf conf/multi_account.conf
+
+
+CGO_ENABLED=0 GOOS=windows GOARCH=386 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio-client/nexio-client.go
+tar -czvf windows_386_client.tar.gz nexio-client.exe conf/nexio-client.conf conf/multi_account.conf
+
+
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio-client/nexio-client.go
+tar -czvf windows_amd64_client.tar.gz nexio-client.exe conf/nexio-client.conf conf/multi_account.conf
+
+
+CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio-client/nexio-client.go
+tar -czvf darwin_amd64_client.tar.gz nexio-client conf/nexio-client.conf conf/multi_account.conf
+
+
+CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio-client/nexio-client.go
+tar -czvf darwin_arm64_client.tar.gz nexio-client conf/nexio-client.conf conf/multi_account.conf
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio/nexio.go
+tar -czvf linux_amd64_server.tar.gz conf/nexio.conf conf/tasks.json conf/clients.json conf/hosts.json conf/server.key  conf/server.pem web/views web/static nexio
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=386 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio/nexio.go
+tar -czvf linux_386_server.tar.gz conf/nexio.conf conf/tasks.json conf/clients.json conf/hosts.json conf/server.key  conf/server.pem web/views web/static nexio
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=5 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio/nexio.go
+tar -czvf linux_arm_v5_server.tar.gz conf/nexio.conf conf/tasks.json conf/clients.json conf/hosts.json conf/server.key  conf/server.pem web/views web/static nexio
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=6 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio/nexio.go
+tar -czvf linux_arm_v6_server.tar.gz conf/nexio.conf conf/tasks.json conf/clients.json conf/hosts.json conf/server.key  conf/server.pem web/views web/static nexio
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio/nexio.go
+tar -czvf linux_arm_v7_server.tar.gz conf/nexio.conf conf/tasks.json conf/clients.json conf/hosts.json conf/server.key  conf/server.pem web/views web/static nexio
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio/nexio.go
+tar -czvf linux_arm64_server.tar.gz conf/nexio.conf conf/tasks.json conf/clients.json conf/hosts.json conf/server.key  conf/server.pem web/views web/static nexio
+
+
+CGO_ENABLED=0 GOOS=freebsd GOARCH=arm go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio/nexio.go
+tar -czvf freebsd_arm_server.tar.gz conf/nexio.conf conf/tasks.json conf/clients.json conf/hosts.json conf/server.key  conf/server.pem web/views web/static nexio
+
+
+CGO_ENABLED=0 GOOS=freebsd GOARCH=386 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio/nexio.go
+tar -czvf freebsd_386_server.tar.gz conf/nexio.conf conf/tasks.json conf/clients.json conf/hosts.json conf/server.key  conf/server.pem web/views web/static nexio
+
+
+CGO_ENABLED=0 GOOS=freebsd GOARCH=amd64 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio/nexio.go
+tar -czvf freebsd_amd64_server.tar.gz conf/nexio.conf conf/tasks.json conf/clients.json conf/hosts.json conf/server.key  conf/server.pem web/views web/static nexio
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=mips go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio/nexio.go
+tar -czvf linux_mips_server.tar.gz conf/nexio.conf conf/tasks.json conf/clients.json conf/hosts.json conf/server.key  conf/server.pem web/views web/static nexio
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=mips64 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio/nexio.go
+tar -czvf linux_mips64_server.tar.gz conf/nexio.conf conf/tasks.json conf/clients.json conf/hosts.json conf/server.key  conf/server.pem web/views web/static nexio
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=mips64le go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio/nexio.go
+tar -czvf linux_mips64le_server.tar.gz conf/nexio.conf conf/tasks.json conf/clients.json conf/hosts.json conf/server.key  conf/server.pem web/views web/static nexio
+
+
+CGO_ENABLED=0 GOOS=linux GOARCH=mipsle go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio/nexio.go
+tar -czvf linux_mipsle_server.tar.gz conf/nexio.conf conf/tasks.json conf/clients.json conf/hosts.json conf/server.key  conf/server.pem web/views web/static nexio
+
+
+CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio/nexio.go
+tar -czvf darwin_amd64_server.tar.gz conf/nexio.conf conf/tasks.json conf/clients.json conf/hosts.json conf/server.key  conf/server.pem web/views web/static nexio
+
+
+CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio/nexio.go
+tar -czvf darwin_arm64_server.tar.gz conf/nexio.conf conf/tasks.json conf/clients.json conf/hosts.json conf/server.key  conf/server.pem web/views web/static nexio
+
+
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio/nexio.go
+tar -czvf windows_amd64_server.tar.gz conf/nexio.conf conf/tasks.json conf/clients.json conf/hosts.json conf/server.key  conf/server.pem web/views web/static nexio.exe
+
+
+CGO_ENABLED=0 GOOS=windows GOARCH=386 go build -ldflags "-s -w -extldflags -static -extldflags -static" ./cmd/nexio/nexio.go
+tar -czvf windows_386_server.tar.gz conf/nexio.conf conf/tasks.json conf/clients.json conf/hosts.json conf/server.key  conf/server.pem web/views web/static nexio.exe
+
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo apt-key add -
+sudo add-apt-repository "deb [arch=amd64] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable"
+sudo apt-get update
+sudo apt-get -y -o Dpkg::Options::="--force-confnew" install docker-ce
+docker --version
+docker run --rm -i -w /app -v $(pwd):/app -e ANDROID_HOME=/usr/local/android_sdk -e GOPROXY=direct lucor/fyne-cross:android-latest /app/build.android.sh
+# 群晖安装器需要独立维护的打包工程，此脚本只处理当前仓库的产物。
+
+# 提供当前维护者的镜像凭据后才发布，避免沿用历史作者的镜像命名空间。
+if [ -n "${DOCKER_USERNAME:-}" ] && [ -n "${DOCKER_PASSWORD:-}" ]; then
+  echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin
+  export DOCKER_CLI_EXPERIMENTAL=enabled
+  docker run --rm --privileged docker/binfmt:66f9012c56a8316f9244ffd7622d7c21c1f6f28d
+  docker buildx create --use --name nexio-builder
+  docker buildx build --tag "$DOCKER_USERNAME/nexio:$VERSION" --tag "$DOCKER_USERNAME/nexio:latest" --output type=image,push=true --file Dockerfile.nexio --platform=linux/amd64,linux/arm64,linux/386,linux/arm .
+  docker buildx build --tag "$DOCKER_USERNAME/nexio-client:$VERSION" --tag "$DOCKER_USERNAME/nexio-client:latest" --output type=image,push=true --file Dockerfile.nexio-client --platform=linux/amd64,linux/arm64,linux/386,linux/arm .
+fi
