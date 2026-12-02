@@ -5,7 +5,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/Ele-W/nexio/lib/pmux"
+	"github.com/Ele-W/oryumo/lib/pmux"
 	"github.com/astaxie/beego"
 	"github.com/astaxie/beego/logs"
 )

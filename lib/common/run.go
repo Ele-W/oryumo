@@ -7,7 +7,7 @@ import (
 )
 
 // GetRunPath 优先使用已安装配置目录，否则使用当前程序目录。
-// Windows 安装目录为 C:\Program Files\nexio，其他系统为 /etc/nexio。
+// Windows 安装目录为 C:\Program Files\oryumo，其他系统为 /etc/oryumo。
 func GetRunPath() string {
 	var path string
 	if path = GetInstallPath(); !FileExists(path) {
@@ -20,9 +20,9 @@ func GetRunPath() string {
 func GetInstallPath() string {
 	var path string
 	if IsWindows() {
-		path = `C:\Program Files\nexio`
+		path = `C:\Program Files\oryumo`
 	} else {
-		path = "/etc/nexio"
+		path = "/etc/oryumo"
 	}
 	return path
 }
@@ -47,20 +47,20 @@ func IsWindows() bool {
 func GetLogPath() string {
 	var path string
 	if IsWindows() {
-		path = filepath.Join(GetAppPath(), "nexio.log")
+		path = filepath.Join(GetAppPath(), "oryumo.log")
 	} else {
-		path = "/var/log/nexio.log"
+		path = "/var/log/oryumo.log"
 	}
 	return path
 }
 
-// GetNexioClientLogPath 返回传统客户端日志路径。
-func GetNexioClientLogPath() string {
+// GetOryumoClientLogPath 返回传统客户端日志路径。
+func GetOryumoClientLogPath() string {
 	var path string
 	if IsWindows() {
-		path = filepath.Join(GetAppPath(), "nexio-client.log")
+		path = filepath.Join(GetAppPath(), "oryumo-client.log")
 	} else {
-		path = "/var/log/nexio-client.log"
+		path = "/var/log/oryumo-client.log"
 	}
 	return path
 }
@@ -80,9 +80,9 @@ func GetTmpPath() string {
 func GetConfigPath() string {
 	var path string
 	if IsWindows() {
-		path = filepath.Join(GetAppPath(), "conf/nexio-client.conf")
+		path = filepath.Join(GetAppPath(), "conf/oryumo-client.conf")
 	} else {
-		path = "conf/nexio-client.conf"
+		path = "conf/oryumo-client.conf"
 	}
 	return path
 }

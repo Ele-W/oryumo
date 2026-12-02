@@ -4,21 +4,21 @@
 
 - 执行安装命令
 
-对于linux|darwin ```sudo ./nexio install```
+对于linux|darwin ```sudo ./oryumo install```
 
-对于windows，管理员身份运行cmd，进入安装目录 ```nexio.exe install```
+对于windows，管理员身份运行cmd，进入安装目录 ```oryumo.exe install```
 
 - 启动
 
-对于linux|darwin ```sudo nexio start```
+对于linux|darwin ```sudo oryumo start```
 
-对于windows，管理员身份运行cmd，进入程序目录 ```nexio.exe start```
+对于windows，管理员身份运行cmd，进入程序目录 ```oryumo.exe start```
 
-```安装后windows配置文件位于 C:\Program Files\nexio，linux和darwin位于/etc/nexio```
+```安装后windows配置文件位于 C:\Program Files\oryumo，linux和darwin位于/etc/oryumo```
 
 停止和重启可用，stop和restart
 
-**如果发现没有启动成功，可以使用`nexio(.exe) stop`，然后运行`nexio.(exe)`运行调试，或查看日志**(Windows日志文件位于当前运行目录下，linux和darwin位于/var/log/nexio.log)
+**如果发现没有启动成功，可以使用`oryumo(.exe) stop`，然后运行`oryumo.(exe)`运行调试，或查看日志**(Windows日志文件位于当前运行目录下，linux和darwin位于/var/log/oryumo.log)
 - 访问服务端ip:web服务端口（默认为8080）
 - 使用用户名和密码登陆（默认admin/123，正式使用一定要更改）
 - 创建客户端
@@ -26,7 +26,7 @@
 ## 客户端
 - 下载客户端安装包并解压，进入到解压目录
 - 点击web管理中客户端前的+号，复制启动命令
-- 执行启动命令，linux直接执行即可，windows将./nexio-client换成nexio-client.exe用**cmd执行**
+- 执行启动命令，linux直接执行即可，windows将./oryumo-client换成oryumo-client.exe用**cmd执行**
 
 如果使用`powershell`运行，**请将ip括起来！**
 
@@ -34,8 +34,8 @@
 
 ## 版本检查
 - 对客户端以及服务的均可以使用参数`-version`打印版本
-- `nexio -version`或`./nexio -version`
-- `nexio-client -version`或`./nexio-client -version`
+- `oryumo -version`或`./oryumo -version`
+- `oryumo-client -version`或`./oryumo-client -version`
 
 ## 配置
 - 客户端连接后，在web中配置对应穿透服务即可

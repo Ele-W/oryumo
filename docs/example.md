@@ -6,7 +6,7 @@
 - 内网客户端运行（windows使用cmd运行加.exe）
 
 ```shell
-./nexio-client -server=1.1.1.1:8024 -vkey=客户端的密钥
+./oryumo-client -server=1.1.1.1:8024 -vkey=客户端的密钥
 ```
 **注意：运行服务端后，请确保能从客户端设备上正常访问配置文件中所配置的`bridge_port`端口，telnet，netcat这类的来检查**
 
@@ -27,7 +27,7 @@
 
 现在访问（http|https://）`a.proxy.com`，`b.proxy.com`即可成功
 
-**https:** 如需使用https请进行相关配置，详见 [使用https](/nexio_extend?id=使用https)
+**https:** 如需使用https请进行相关配置，详见 [使用https](/oryumo_extend?id=使用https)
 
 ## tcp隧道
 
@@ -93,7 +93,7 @@
 - 在需要连接ssh的机器上以执行命令
 
 ```
-./nexio-client -server=1.1.1.1:8024 -vkey=vkey -type=tcp -password=secrettest -local_type=secret
+./oryumo-client -server=1.1.1.1:8024 -vkey=vkey -type=tcp -password=secrettest -local_type=secret
 ```
 如需指定本地端口可加参数`-local_port=xx`，默认为2000
 
@@ -104,20 +104,20 @@
 
 ## p2p服务
 
-**适用范围：**  大流量传输场景，流量不经过公网服务器，但是由于p2p穿透和nat类型关系较大，不保证100%成功，支持大部分nat类型。[nat类型检测](/nexio-client_extend?id=nat类型检测)
+**适用范围：**  大流量传输场景，流量不经过公网服务器，但是由于p2p穿透和nat类型关系较大，不保证100%成功，支持大部分nat类型。[nat类型检测](/oryumo-client_extend?id=nat类型检测)
 
 **假设场景：**
 
 想通过访问使用端机器（访问端，也就是本机）的2000端口---->访问到内网机器 10.2.50.2的22端口
 
 **使用步骤**
-- 在`nexio.conf`中设置`p2p_ip`（nexio服务器ip）和`p2p_port`（nexio服务器udp端口）
+- 在`oryumo.conf`中设置`p2p_ip`（oryumo服务器ip）和`p2p_port`（oryumo服务器udp端口）
 > 注：若 `p2p_port` 设置为6000，请在防火墙开放6000~6002(额外添加2个端口)udp端口
 - 在刚才刚才创建的客户端中添加一条p2p代理，并设置唯一密钥p2pssh
 - 在使用端机器（本机）执行命令
 
 ```
-./nexio-client -server=1.1.1.1:8024 -vkey=123 -password=p2pssh -target=10.2.50.2:22
+./oryumo-client -server=1.1.1.1:8024 -vkey=123 -password=p2pssh -target=10.2.50.2:22
 ```
 如需指定本地端口可加参数`-local_port=xx`，默认为2000
 

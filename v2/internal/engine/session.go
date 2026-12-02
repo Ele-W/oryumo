@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Ele-W/nexio/v2/internal/auth"
-	"github.com/Ele-W/nexio/v2/internal/wire"
+	"github.com/Ele-W/oryumo/v2/internal/auth"
+	"github.com/Ele-W/oryumo/v2/internal/wire"
 )
 
 // session 每台设备只保留一个控制连接；新连接接管时旧数据通道全部关闭。

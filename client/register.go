@@ -5,7 +5,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/Ele-W/nexio/lib/common"
+	"github.com/Ele-W/oryumo/lib/common"
 )
 
 func RegisterLocalIp(server string, vKey string, tp string, proxyUrl string, hour int) {

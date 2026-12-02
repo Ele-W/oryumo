@@ -1,7 +1,7 @@
 package routers
 
 import (
-	"github.com/Ele-W/nexio/web/controllers"
+	"github.com/Ele-W/oryumo/web/controllers"
 	"github.com/astaxie/beego"
 )
 

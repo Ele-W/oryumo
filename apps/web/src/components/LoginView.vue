@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ArrowUpRight, ShieldCheck } from 'lucide-vue-next'
+import { ShieldCheck } from 'lucide-vue-next'
+import OryumoLogo from './OryumoLogo.vue'
 import { message } from '../useWorkspace'
 
 const props = defineProps<{ login: (username: string, password: string) => Promise<void> }>()
@@ -22,7 +23,7 @@ async function submit() {
 <template>
   <main class="login-screen">
     <section class="login-card" aria-labelledby="login-title">
-      <div class="brand"><span class="brand-mark">n<ArrowUpRight /></span><strong>NEXIO <small>控制台</small></strong></div>
+      <OryumoLogo caption="控制台" />
       <h1 id="login-title">连接你的个人空间</h1>
       <p class="muted">管理设备、隧道和公开入口。</p>
       <form @submit.prevent="submit">

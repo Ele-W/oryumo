@@ -19,11 +19,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Ele-W/nexio/lib/common"
-	"github.com/Ele-W/nexio/lib/config"
-	"github.com/Ele-W/nexio/lib/conn"
-	"github.com/Ele-W/nexio/lib/crypt"
-	"github.com/Ele-W/nexio/lib/version"
+	"github.com/Ele-W/oryumo/lib/common"
+	"github.com/Ele-W/oryumo/lib/config"
+	"github.com/Ele-W/oryumo/lib/conn"
+	"github.com/Ele-W/oryumo/lib/crypt"
+	"github.com/Ele-W/oryumo/lib/version"
 	"github.com/astaxie/beego/logs"
 	"github.com/xtaci/kcp-go"
 	"golang.org/x/net/proxy"
@@ -42,7 +42,7 @@ func GetTaskStatus(path string) {
 		log.Fatalln(err)
 	}
 	//read now vKey and write to server
-	if f, err := common.ReadAllFromFile(filepath.Join(common.GetTmpPath(), "nexio-client_vkey.txt")); err != nil {
+	if f, err := common.ReadAllFromFile(filepath.Join(common.GetTmpPath(), "oryumo-client_vkey.txt")); err != nil {
 		log.Fatalln(err)
 	} else if _, err := c.Write([]byte(crypt.Md5(string(f)))); err != nil {
 		log.Fatalln(err)
@@ -134,7 +134,7 @@ re:
 		}
 		vkey = string(b)
 	}
-	ioutil.WriteFile(filepath.Join(common.GetTmpPath(), "nexio-client_vkey.txt"), []byte(vkey), 0600)
+	ioutil.WriteFile(filepath.Join(common.GetTmpPath(), "oryumo-client_vkey.txt"), []byte(vkey), 0600)
 
 	//send hosts to server
 	for _, v := range cnf.Hosts {

@@ -21,7 +21,7 @@
 	function setCookie (c_name, value, expiredays) {
 		var exdate = new Date();
 		exdate.setDate(exdate.getDate() + expiredays);
-		document.cookie = c_name + '=' + escape(value) + ((expiredays == null) ? '' : ';expires=' + exdate.toGMTString())+ '; path='+window.nexio.web_base_url+'/;';
+		document.cookie = c_name + '=' + escape(value) + ((expiredays == null) ? '' : ';expires=' + exdate.toGMTString())+ '; path='+window.oryumo.web_base_url+'/;';
 	}
 
 	function getCookie (c_name) {
@@ -59,7 +59,7 @@
 	$.fn.cloudLang = function () {
 		$.ajax({
 			type: 'GET',
-			url: window.nexio.web_base_url + '/static/page/languages.xml',
+			url: window.oryumo.web_base_url + '/static/page/languages.xml',
 			dataType: 'xml',
 			success: function (xml) {
 				languages['content'] = xml2json($(xml).children())['content'];
@@ -67,7 +67,7 @@
 				languages['default'] = languages['content']['default'];
 				languages['navigator'] = (getCookie ('lang') || navigator.language || navigator.browserLanguage);
 				for(var key in languages['menu']){
-					$('#languagemenu').next().append('<li lang="' + key + '"><a><img src="' + window.nexio.web_base_url + '/static/img/flag/' + key + '.png"> ' + languages['menu'][key] +'</a></li>');
+					$('#languagemenu').next().append('<li lang="' + key + '"><a><img src="' + window.oryumo.web_base_url + '/static/img/flag/' + key + '.png"> ' + languages['menu'][key] +'</a></li>');
 					if ( key == languages['navigator'] ) languages['current'] = key;
 				}
 				$('#languagemenu').attr('lang',(languages['current'] || languages['default']));

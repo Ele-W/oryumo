@@ -14,9 +14,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Ele-W/nexio/v2/internal/auth"
-	"github.com/Ele-W/nexio/v2/internal/domain"
-	"github.com/Ele-W/nexio/v2/internal/wire"
+	"github.com/Ele-W/oryumo/v2/internal/auth"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/wire"
 )
 
 // route 对应一个已经确认的配置版本；连接追踪使暂停能关闭已有流量而非只拒绝新连接。

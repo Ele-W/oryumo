@@ -1,4 +1,4 @@
-module github.com/Ele-W/nexio
+module github.com/Ele-W/oryumo
 
 go 1.15
 

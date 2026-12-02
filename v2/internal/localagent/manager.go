@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Ele-W/nexio/v2/internal/agent"
-	"github.com/Ele-W/nexio/v2/internal/desktopnet"
-	"github.com/Ele-W/nexio/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/agent"
+	"github.com/Ele-W/oryumo/v2/internal/desktopnet"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
 )
 
 // binding 的设备令牌在 Windows 使用当前 OS 用户的 DPAPI 加密后持久化。

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Activity, ArrowUpRight, Copy, LayoutDashboard, LogOut, Monitor, Pause, Play, Plus, RefreshCw, Settings2, ShieldCheck, Waypoints, X } from 'lucide-vue-next'
+import { Activity, Copy, LayoutDashboard, LogOut, Monitor, Pause, Play, Plus, RefreshCw, Settings2, ShieldCheck, Waypoints, X } from 'lucide-vue-next'
 import { ApiError, request, type Device, type Session, type Tunnel, type TunnelInput } from '../../../packages/api-client'
 import TunnelWizard from '../../web/src/components/TunnelWizard.vue'
+import OryumoLogo from '../../web/src/components/OryumoLogo.vue'
 import TunnelDetail from '../../web/src/components/TunnelDetail.vue'
 import { errorMessage, login, native, type LocalStatus, type Profile } from './native'
 
@@ -93,19 +94,19 @@ async function confirmAction() {
 
 <template>
   <main v-if="!session" class="desktop-login login-screen"><section class="login-card">
-    <div class="brand"><span class="brand-mark">n<ArrowUpRight /></span><strong>NEXIO <small>Connect</small></strong></div>
+    <OryumoLogo caption="Connect" />
     <h1>连接你的个人空间</h1><p class="muted">桌面窗口管理连接，后台 Agent 持续运行。</p>
     <p v-if="booting" role="status" class="muted">正在读取本机设置…</p>
     <form v-else @submit.prevent="submitLogin">
-      <label>服务器地址<input v-model="profile.server" placeholder="https://nexio.example.com" required /></label>
+      <label>服务器地址<input v-model="profile.server" placeholder="https://oryumo.example.com" required /></label>
       <label>用户名<input v-model="username" autocomplete="username" required maxlength="48" /></label>
       <label>密码<input v-model="password" type="password" autocomplete="off" required maxlength="72" /></label>
-      <details><summary>连接高级设置</summary><div class="fields"><label>Agent 通道<input v-model="profile.bridge" placeholder="nexio.example.com:8025" required /></label><label>私有 CA 证书<textarea v-model="profile.ca" rows="3" placeholder="可选，粘贴 PEM 根证书"></textarea></label><label class="check-label"><input v-model="profile.insecure_loopback" type="checkbox" />允许本机回环明文验证</label></div></details>
+      <details><summary>连接高级设置</summary><div class="fields"><label>Agent 通道<input v-model="profile.bridge" placeholder="oryumo.example.com:8025" required /></label><label>私有 CA 证书<textarea v-model="profile.ca" rows="3" placeholder="可选，粘贴 PEM 根证书"></textarea></label><label class="check-label"><input v-model="profile.insecure_loopback" type="checkbox" />允许本机回环明文验证</label></div></details>
       <p v-if="error" role="alert" class="form-error">{{ error }}</p><button class="primary" :disabled="busy">{{ busy ? '正在登录…' : '登录并进入' }}</button>
     </form><p class="login-note"><ShieldCheck />登录凭据由原生客户端管理，不保存在网页本地存储。</p>
   </section></main>
   <div v-else class="app-shell desktop-shell">
-    <aside class="sidebar"><div class="brand"><span class="brand-mark">n<ArrowUpRight /></span><strong>NEXIO <small>Connect</small></strong></div><div class="account"><span class="avatar">{{ session.user.username[0]?.toUpperCase() }}</span><span>{{ session.user.username }}<small>个人账户</small></span></div><span class="nav-label">工作空间</span><nav aria-label="桌面导航"><button v-for="item in navigation" :key="item.id" :class="{ selected: view === item.id }" :aria-current="view === item.id ? 'page' : undefined" @click="view = item.id; error = ''"><component :is="item.icon" />{{ item.title }}<small v-if="item.id === 'tunnels'">{{ ownTunnels.length }}</small></button></nav><div class="sidebar-bottom"><span class="server-dot"></span><span>我的服务器<small>{{ profile.server }}</small></span></div></aside>
+    <aside class="sidebar"><OryumoLogo caption="Connect" /><div class="account"><span class="avatar">{{ session.user.username[0]?.toUpperCase() }}</span><span>{{ session.user.username }}<small>个人账户</small></span></div><span class="nav-label">工作空间</span><nav aria-label="桌面导航"><button v-for="item in navigation" :key="item.id" :class="{ selected: view === item.id }" :aria-current="view === item.id ? 'page' : undefined" @click="view = item.id; error = ''"><component :is="item.icon" />{{ item.title }}<small v-if="item.id === 'tunnels'">{{ ownTunnels.length }}</small></button></nav><div class="sidebar-bottom"><span class="server-dot"></span><span>我的服务器<small>{{ profile.server }}</small></span></div></aside>
     <main class="main"><header class="topbar"><span>个人连接工作台 <span class="muted">/</span> {{ title }}</span><div><button class="icon-button" aria-label="刷新桌面状态" :disabled="busy || loading" @click="refresh"><RefreshCw /></button><button class="icon-button" aria-label="退出桌面登录" :disabled="busy" @click="ask('logout')"><LogOut /></button></div></header>
       <div class="page-head"><div><span class="eyebrow">我的工作空间 / 当前设备</span><h1>{{ title }}</h1></div><button v-if="['overview', 'tunnels'].includes(view)" class="primary" :disabled="busy || !local.bound || local.different_account" @click="openWizard"><Plus />新建隧道</button></div>
       <div class="page-body"><p v-if="error" role="alert" class="form-error">{{ error }}</p>

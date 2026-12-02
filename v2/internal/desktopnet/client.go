@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Ele-W/nexio/v2/internal/domain"
-	"github.com/Ele-W/nexio/v2/internal/wire"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/wire"
 )
 
 // Profile 只允许明确的单个管理面与 Bridge；CA 为用户选择的公开证书内容。
@@ -106,7 +106,7 @@ func Call(client *http.Client, p Profile, proof Proof, method, path, body, accou
 		r.Header.Set("X-CSRF-Token", proof.CSRF)
 	}
 	if account != "" {
-		r.Header.Set("X-NEXIO-Account", account)
+		r.Header.Set("X-ORYUMO-Account", account)
 	}
 	res, err := client.Do(r)
 	if err != nil {
@@ -167,10 +167,10 @@ func (c *Client) SessionProof() Proof {
 	parts := []string{}
 	proof := Proof{}
 	for _, cookie := range c.HTTP.Jar.Cookies(u) {
-		if cookie.Name == "nexio_v2_session" || cookie.Name == "nexio_v2_csrf" {
+		if cookie.Name == "oryumo_v2_session" || cookie.Name == "oryumo_v2_csrf" {
 			parts = append(parts, cookie.Name+"="+cookie.Value)
 		}
-		if cookie.Name == "nexio_v2_csrf" {
+		if cookie.Name == "oryumo_v2_csrf" {
 			proof.CSRF = cookie.Value
 		}
 	}

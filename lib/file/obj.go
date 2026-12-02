@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Ele-W/nexio/lib/rate"
+	"github.com/Ele-W/oryumo/lib/rate"
 	"github.com/pkg/errors"
 )
 

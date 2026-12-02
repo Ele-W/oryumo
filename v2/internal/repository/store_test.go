@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Ele-W/nexio/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
 )
 
 // TestPersistenceSecretsAndConstraints 使用文件数据库重开，检查真实持久化和数据层复合约束。

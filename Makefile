@@ -8,8 +8,8 @@ export GOPROXY := https://proxy.golang.org,direct
 
 # 构建传统版本的服务端与客户端。
 build:
-	go build cmd/nexio/nexio.go
-	go build cmd/nexio-client/nexio-client.go
+	go build cmd/oryumo/oryumo.go
+	go build cmd/oryumo-client/oryumo-client.go
 .PHONY: build
 
 # 安装构建和静态检查依赖。
@@ -69,7 +69,7 @@ todo:
 .PHONY: todo
 
 clean:
-	rm nexio-client nexio
+	rm oryumo-client oryumo
 .PHONY: clean
 
 .DEFAULT_GOAL := build

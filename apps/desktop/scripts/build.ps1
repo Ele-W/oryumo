@@ -24,24 +24,24 @@ try {
 New-Item -ItemType Directory -Force -Path $outputRoot | Out-Null
 Push-Location $backendRoot
 try {
-    & $goExecutable build -trimpath -tags production -ldflags '-s -w -H windowsgui' -o (Join-Path $outputRoot 'nexio-desktop.exe') ./cmd/nexio-desktop
+    & $goExecutable build -trimpath -tags production -ldflags '-s -w -H windowsgui' -o (Join-Path $outputRoot 'oryumo-desktop.exe') ./cmd/oryumo-desktop
     if ($LASTEXITCODE -ne 0) { throw 'Windows 桌面构建失败。' }
-    & $goExecutable build -trimpath -ldflags '-s -w' -o (Join-Path $outputRoot 'nexio-agent.exe') ./cmd/nexio-agent
+    & $goExecutable build -trimpath -ldflags '-s -w' -o (Join-Path $outputRoot 'oryumo-agent.exe') ./cmd/oryumo-agent
     if ($LASTEXITCODE -ne 0) { throw 'Windows 后台构建失败。' }
 } finally { Pop-Location }
 
 # 只打包固定白名单文件，不扫描或复制任何用户数据目录。
 $readme = Join-Path $outputRoot '使用说明.txt'
 @'
-nexio Connect Windows 开发预览版
+Oryumo Connect Windows 开发预览版
 
-将 nexio-desktop.exe 与 nexio-agent.exe 放在同一目录，双击 nexio-desktop.exe。
+将 oryumo-desktop.exe 与 oryumo-agent.exe 放在同一目录，双击 oryumo-desktop.exe。
 输入自己的 V2 服务器、用户名和密码，登录后点击“接入此电脑”。
-默认数据目录为当前用户本地应用数据下的 NexioConnect。
+默认数据目录为当前用户本地应用数据下的 OryumoConnect。
 关闭窗口后后台 Agent 继续运行；停止连接或解除设备请在窗口中明确操作。
 当前尚未包含托盘、开机启动、安装器和签名；macOS 版尚未实现。
 本机回环可使用开发明文模式；远程连接须使用 HTTPS 与经过校验的 Agent TLS。
 '@ | Set-Content -LiteralPath $readme -Encoding utf8
-$archive = Join-Path $backendRoot 'bin/NexioConnect-windows-x64.zip'
-Compress-Archive -LiteralPath (Join-Path $outputRoot 'nexio-desktop.exe'), (Join-Path $outputRoot 'nexio-agent.exe'), $readme -DestinationPath $archive -Force
+$archive = Join-Path $backendRoot 'bin/OryumoConnect-windows-x64.zip'
+Compress-Archive -LiteralPath (Join-Path $outputRoot 'oryumo-desktop.exe'), (Join-Path $outputRoot 'oryumo-agent.exe'), $readme -DestinationPath $archive -Force
 Write-Output "Windows 桌面包已生成：$archive"

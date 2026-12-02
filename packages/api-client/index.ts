@@ -26,11 +26,11 @@ export function configureNativeTransport(transport: NativeTransport) { nativeTra
 // request 每次读取当前 CSRF Cookie，避免切换账户后复用旧令牌；超时会终止请求。
 export async function request<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
   if (nativeTransport) return await nativeTransport(path, method, body) as T
-  const csrf = document.cookie.split('; ').find(item => item.startsWith('nexio_v2_csrf='))?.split('=')[1] ?? ''
+  const csrf = document.cookie.split('; ').find(item => item.startsWith('oryumo_v2_csrf='))?.split('=')[1] ?? ''
   const timeout = AbortSignal.timeout(15000)
   const response = await fetch(`/api/v2${path}`, {
     method, credentials: 'same-origin', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    headers: { ...(accountID ? { 'X-NEXIO-Account': accountID } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(method !== 'GET' ? { 'X-CSRF-Token': csrf } : {}) },
+    headers: { ...(accountID ? { 'X-ORYUMO-Account': accountID } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(method !== 'GET' ? { 'X-CSRF-Token': csrf } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
   if (response.status === 204) return undefined as T

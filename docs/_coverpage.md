@@ -1,6 +1,6 @@
-![logo](logo.svg)
+![Oryumo](logo.png)
 
-# NEXIO <small>0.26.10</small>
+# Oryumo <small>0.26.10</small>
 
 > 一款轻量级、高性能、功能强大的内网穿透代理服务器
 
@@ -12,5 +12,5 @@
 - 全平台兼容，一键注册为服务
 
 
-[GitHub](https://github.com/Ele-W/nexio/)
-[开始使用](#nexio)
+[GitHub](https://github.com/Ele-W/oryumo/)
+[开始使用](#oryumo)

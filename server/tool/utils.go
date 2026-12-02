@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Ele-W/nexio/lib/common"
+	"github.com/Ele-W/oryumo/lib/common"
 	"github.com/astaxie/beego"
 	"github.com/shirou/gopsutil/v3/cpu"
 	"github.com/shirou/gopsutil/v3/load"

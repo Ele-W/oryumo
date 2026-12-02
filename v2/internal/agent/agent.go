@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Ele-W/nexio/v2/internal/wire"
+	"github.com/Ele-W/oryumo/v2/internal/wire"
 )
 
 // Config 的凭据来自登记兑换；开发明文连接只允许显式回环 IP。

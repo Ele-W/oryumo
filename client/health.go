@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Ele-W/nexio/lib/conn"
-	"github.com/Ele-W/nexio/lib/file"
-	"github.com/Ele-W/nexio/lib/sheap"
+	"github.com/Ele-W/oryumo/lib/conn"
+	"github.com/Ele-W/oryumo/lib/file"
+	"github.com/Ele-W/oryumo/lib/sheap"
 	"github.com/astaxie/beego/logs"
 	"github.com/pkg/errors"
 )

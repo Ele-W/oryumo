@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Ele-W/nexio/v2/internal/domain"
-	"github.com/Ele-W/nexio/v2/internal/wire"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/wire"
 )
 
 // Result 记录真实生效版本；变更失败时可以保留上一工作版本。

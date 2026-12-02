@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Ele-W/nexio/v2/internal/auth"
-	"github.com/Ele-W/nexio/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/auth"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
 	"golang.org/x/crypto/bcrypt"
 	"modernc.org/sqlite"
 )

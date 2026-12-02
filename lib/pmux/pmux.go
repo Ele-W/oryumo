@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Ele-W/nexio/lib/common"
+	"github.com/Ele-W/oryumo/lib/common"
 	"github.com/astaxie/beego/logs"
 	"github.com/pkg/errors"
 )

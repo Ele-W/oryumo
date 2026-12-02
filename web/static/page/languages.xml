@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <content>
 
-	<application>NEXIO</application>
+	<application>Oryumo</application>
 
 	<default>en-US</default>
 
@@ -11,16 +11,16 @@
 	</languages>
 
 	<lang id="title-admin">
-		<zh-CN>NEXIO - 管理</zh-CN>
-		<en-US>NEXIO Admin</en-US>
+		<zh-CN>Oryumo - 管理</zh-CN>
+		<en-US>Oryumo Admin</en-US>
 	</lang>
 	<lang id="title-login">
-		<zh-CN>NEXIO - 登录</zh-CN>
-		<en-US>NEXIO login</en-US>
+		<zh-CN>Oryumo - 登录</zh-CN>
+		<en-US>Oryumo login</en-US>
 	</lang>
 	<lang id="title-register">
-		<zh-CN>NEXIO - 注册</zh-CN>
-		<en-US>NEXIO Register</en-US>
+		<zh-CN>Oryumo - 注册</zh-CN>
+		<en-US>Oryumo Register</en-US>
 	</lang>
 
 	<lang id="scheme-host">
@@ -643,8 +643,8 @@
 		<en-US>Only socks5 , web, HTTP forward proxy</en-US>
 	</lang>
 	<lang id="info-register">
-		<zh-CN>注册到 NEXIO</zh-CN>
-		<en-US>Register to NEXIO</en-US>
+		<zh-CN>注册到 Oryumo</zh-CN>
+		<en-US>Register to Oryumo</en-US>
 	</lang>
 	<lang id="info-suchashost">
 		<zh-CN>例如 a.proxy.com</zh-CN>

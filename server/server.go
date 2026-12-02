@@ -1,7 +1,7 @@
 package server
 
 import (
-	"github.com/Ele-W/nexio/lib/version"
+	"github.com/Ele-W/oryumo/lib/version"
 	"errors"
 	"math"
 	"os"
@@ -10,11 +10,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Ele-W/nexio/bridge"
-	"github.com/Ele-W/nexio/lib/common"
-	"github.com/Ele-W/nexio/lib/file"
-	"github.com/Ele-W/nexio/server/proxy"
-	"github.com/Ele-W/nexio/server/tool"
+	"github.com/Ele-W/oryumo/bridge"
+	"github.com/Ele-W/oryumo/lib/common"
+	"github.com/Ele-W/oryumo/lib/file"
+	"github.com/Ele-W/oryumo/server/proxy"
+	"github.com/Ele-W/oryumo/server/tool"
 	"github.com/astaxie/beego"
 	"github.com/astaxie/beego/logs"
 	"github.com/shirou/gopsutil/v3/cpu"

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Ele-W/nexio/lib/common"
-	"github.com/Ele-W/nexio/lib/crypt"
-	"github.com/Ele-W/nexio/lib/rate"
+	"github.com/Ele-W/oryumo/lib/common"
+	"github.com/Ele-W/oryumo/lib/crypt"
+	"github.com/Ele-W/oryumo/lib/rate"
 )
 
 type DbUtils struct {

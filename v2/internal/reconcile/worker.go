@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Ele-W/nexio/v2/internal/engine"
-	"github.com/Ele-W/nexio/v2/internal/repository"
+	"github.com/Ele-W/oryumo/v2/internal/engine"
+	"github.com/Ele-W/oryumo/v2/internal/repository"
 )
 
 // Worker 单实例顺序调和，数据库唯一预留与 Engine 幂等应用共同防止重复监听。

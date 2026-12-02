@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Ele-W/nexio/v2/internal/desktopnet"
-	"github.com/Ele-W/nexio/v2/internal/domain"
-	"github.com/Ele-W/nexio/v2/internal/localagent"
+	"github.com/Ele-W/oryumo/v2/internal/desktopnet"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/localagent"
 )
 
 // App 对外绑定的方法不返回用户 Cookie、设备令牌或本机原始日志文件。

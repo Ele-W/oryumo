@@ -3,7 +3,7 @@ package conn
 import (
 	"bufio"
 	"bytes"
-	"github.com/Ele-W/nexio/lib/goroutine"
+	"github.com/Ele-W/oryumo/lib/goroutine"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -17,11 +17,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Ele-W/nexio/lib/common"
-	"github.com/Ele-W/nexio/lib/crypt"
-	"github.com/Ele-W/nexio/lib/file"
-	"github.com/Ele-W/nexio/lib/pmux"
-	"github.com/Ele-W/nexio/lib/rate"
+	"github.com/Ele-W/oryumo/lib/common"
+	"github.com/Ele-W/oryumo/lib/crypt"
+	"github.com/Ele-W/oryumo/lib/file"
+	"github.com/Ele-W/oryumo/lib/pmux"
+	"github.com/Ele-W/oryumo/lib/rate"
 	"github.com/xtaci/kcp-go"
 )
 

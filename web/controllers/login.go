@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Ele-W/nexio/lib/common"
-	"github.com/Ele-W/nexio/lib/file"
-	"github.com/Ele-W/nexio/server"
+	"github.com/Ele-W/oryumo/lib/common"
+	"github.com/Ele-W/oryumo/lib/file"
+	"github.com/Ele-W/oryumo/server"
 	"github.com/astaxie/beego"
 )
 

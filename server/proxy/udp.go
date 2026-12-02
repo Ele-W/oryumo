@@ -7,10 +7,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Ele-W/nexio/bridge"
-	"github.com/Ele-W/nexio/lib/common"
-	"github.com/Ele-W/nexio/lib/conn"
-	"github.com/Ele-W/nexio/lib/file"
+	"github.com/Ele-W/oryumo/bridge"
+	"github.com/Ele-W/oryumo/lib/common"
+	"github.com/Ele-W/oryumo/lib/conn"
+	"github.com/Ele-W/oryumo/lib/file"
 	"github.com/astaxie/beego/logs"
 )
 

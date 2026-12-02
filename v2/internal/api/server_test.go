@@ -14,9 +14,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Ele-W/nexio/v2/internal/application"
-	"github.com/Ele-W/nexio/v2/internal/domain"
-	"github.com/Ele-W/nexio/v2/internal/repository"
+	"github.com/Ele-W/oryumo/v2/internal/application"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/repository"
 )
 
 // fixture 使用真实临时数据库与真实 HTTP 会话，验证整条授权路径而非单独模拟处理器。
@@ -81,7 +81,7 @@ func (f *fixture) call(client *http.Client, method, path string, body any, csrf 
 	}
 	if csrf && client.Jar != nil {
 		for _, cookie := range client.Jar.Cookies(r.URL) {
-			if cookie.Name == "nexio_v2_csrf" {
+			if cookie.Name == "oryumo_v2_csrf" {
 				r.Header.Set("X-CSRF-Token", cookie.Value)
 			}
 		}
@@ -265,7 +265,7 @@ func TestSessionSecurity(t *testing.T) {
 	f.login()
 	// 绑定头只能约束既有身份，不能把当前会话伪装为另一个账户。
 	wrongAccount, _ := http.NewRequest("GET", f.server.URL+"/api/v2/session", nil)
-	wrongAccount.Header.Set("X-NEXIO-Account", strings.Repeat("a", 64))
+	wrongAccount.Header.Set("X-ORYUMO-Account", strings.Repeat("a", 64))
 	wrongResponse, wrongErr := f.a.Do(wrongAccount)
 	if wrongErr != nil {
 		t.Fatal(wrongErr)
@@ -303,13 +303,13 @@ func TestSessionSecurity(t *testing.T) {
 	u := f.server.URL + "/api/v2/session"
 	r, _ = http.NewRequest("GET", u, nil)
 	for _, c := range f.a.Jar.Cookies(r.URL) {
-		if c.Name == "nexio_v2_session" {
+		if c.Name == "oryumo_v2_session" {
 			old = c.Value
 		}
 	}
 	f.expect(f.a, "POST", "/auth/logout", nil, 204)
 	r, _ = http.NewRequest("GET", u, nil)
-	r.AddCookie(&http.Cookie{Name: "nexio_v2_session", Value: old})
+	r.AddCookie(&http.Cookie{Name: "oryumo_v2_session", Value: old})
 	response, err = http.DefaultClient.Do(r)
 	if err != nil {
 		t.Fatal(err)
@@ -329,7 +329,7 @@ func TestSessionSecurity(t *testing.T) {
 		if cookie.SameSite != http.SameSiteStrictMode || cookie.Path != "/" {
 			t.Fatal("Cookie 隔离属性错误")
 		}
-		if cookie.Name == "nexio_v2_session" && !cookie.HttpOnly {
+		if cookie.Name == "oryumo_v2_session" && !cookie.HttpOnly {
 			t.Fatal("会话 Cookie 可被脚本读取")
 		}
 	}

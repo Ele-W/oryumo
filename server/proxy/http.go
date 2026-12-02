@@ -13,12 +13,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Ele-W/nexio/bridge"
-	"github.com/Ele-W/nexio/lib/cache"
-	"github.com/Ele-W/nexio/lib/common"
-	"github.com/Ele-W/nexio/lib/conn"
-	"github.com/Ele-W/nexio/lib/file"
-	"github.com/Ele-W/nexio/server/connection"
+	"github.com/Ele-W/oryumo/bridge"
+	"github.com/Ele-W/oryumo/lib/cache"
+	"github.com/Ele-W/oryumo/lib/common"
+	"github.com/Ele-W/oryumo/lib/conn"
+	"github.com/Ele-W/oryumo/lib/file"
+	"github.com/Ele-W/oryumo/server/connection"
 	"github.com/astaxie/beego/logs"
 )
 
@@ -57,7 +57,7 @@ func NewHttp(bridge *bridge.Bridge, c *file.Tunnel, httpPort, httpsPort int, use
 func (s *httpServer) Start() error {
 	var err error
 	if s.errorContent, err = common.ReadAllFromFile(filepath.Join(common.GetRunPath(), "web", "static", "page", "error.html")); err != nil {
-		s.errorContent = []byte("nexio 404")
+		s.errorContent = []byte("oryumo 404")
 	}
 	if s.httpPort > 0 {
 		s.httpServer = s.NewServer(s.httpPort, "http")

@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Ele-W/nexio/v2/internal/auth"
-	"github.com/Ele-W/nexio/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/auth"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
 )
 
 // tunnelColumns 统一读取字段，避免列表、详情和版本快照发生字段漂移。
@@ -161,7 +161,7 @@ func (s *Store) Revisions(ctx context.Context, owner, id string) ([]domain.Revis
 }
 
 // RevokeDevice 同时撤销所有本设备凭据并将关联隧道变更纳入版本与事件事务。
-// 用例层在提交后断开 V2 引擎连接；旧版 nexio-client 的连接不由此独立模块管理。
+// 用例层在提交后断开 V2 引擎连接；旧版 oryumo-client 的连接不由此独立模块管理。
 func (s *Store) RevokeDevice(ctx context.Context, owner, id string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

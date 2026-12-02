@@ -12,9 +12,9 @@
 ```
 - 服务端配置文件修改无效
 ```
-install 之后，Linux 配置文件在 /etc/nexio
+install 之后，Linux 配置文件在 /etc/oryumo
 ```
-- p2p穿透失败 [p2p服务](https://github.com/Ele-W/nexio/blob/master/docs/example.md#p2p%e6%9c%8d%e5%8a%a1)
+- p2p穿透失败 [p2p服务](https://github.com/Ele-W/oryumo/blob/master/docs/example.md#p2p%e6%9c%8d%e5%8a%a1)
 ```
 双方nat类型都是Symmetric Nat一定不成功，建议先查看nat类型。请按照文档操作(标题上有超链接)
 ```

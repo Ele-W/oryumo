@@ -39,7 +39,7 @@ func pipeName(dir string) (string, error) {
 		return "", err
 	}
 	sum := sha256.Sum256([]byte(strings.ToLower(filepath.Clean(full))))
-	return `\\.\pipe\nexio-v2-agent-` + sid + "-" + hex.EncodeToString(sum[:8]), nil
+	return `\\.\pipe\oryumo-v2-agent-` + sid + "-" + hex.EncodeToString(sum[:8]), nil
 }
 
 // secureDirectory 仅修改本产品命名的数据目录，拒绝盘符根等无关路径。
@@ -48,8 +48,8 @@ func secureDirectory(dir string) error {
 	if err != nil {
 		return err
 	}
-	if !strings.HasPrefix(filepath.Base(full), "NexioConnect") || filepath.Dir(full) == full {
-		return errors.New("数据目录必须使用 NexioConnect 开头的独立子目录")
+	if !strings.HasPrefix(filepath.Base(full), "OryumoConnect") || filepath.Dir(full) == full {
+		return errors.New("数据目录必须使用 OryumoConnect 开头的独立子目录")
 	}
 	if err = os.MkdirAll(full, 0700); err != nil {
 		return err

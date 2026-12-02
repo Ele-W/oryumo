@@ -1,5 +1,5 @@
 # 服务端配置文件
-- /etc/nexio/conf/nexio.conf
+- /etc/oryumo/conf/oryumo.conf
 
 名称 | 含义
 ---|---

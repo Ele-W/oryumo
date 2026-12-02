@@ -1,8 +1,8 @@
 package goroutine
 
 import (
-	"github.com/Ele-W/nexio/lib/common"
-	"github.com/Ele-W/nexio/lib/file"
+	"github.com/Ele-W/oryumo/lib/common"
+	"github.com/Ele-W/oryumo/lib/file"
 	"github.com/panjf2000/ants/v2"
 	"io"
 	"net"
@@ -35,7 +35,7 @@ func copyConnGroup(group interface{}) {
 	if err != nil {
 		cg.src.Close()
 		cg.dst.Close()
-		//logs.Warn("close nexio-client by copy from nexio", err, c.connId)
+		//logs.Warn("close oryumo-client by copy from oryumo", err, c.connId)
 	}
 	cg.wg.Done()
 }

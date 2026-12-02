@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/Ele-W/nexio/lib/common"
+	"github.com/Ele-W/oryumo/lib/common"
 	"github.com/astaxie/beego"
 )
 
@@ -18,7 +18,7 @@ func init() {
 	go func() {
 		for {
 			<-s
-			beego.LoadAppConfig("ini", filepath.Join(common.GetRunPath(), "conf", "nexio.conf"))
+			beego.LoadAppConfig("ini", filepath.Join(common.GetRunPath(), "conf", "oryumo.conf"))
 		}
 	}()
 }

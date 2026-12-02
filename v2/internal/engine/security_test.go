@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Ele-W/nexio/v2/internal/domain"
-	"github.com/Ele-W/nexio/v2/internal/wire"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/wire"
 )
 
 // TestDataTicketIsolation 用真实网络伪装错误设备，验证控制身份和一次性数据票据不能相互替代。

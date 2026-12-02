@@ -14,11 +14,11 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/Ele-W/nexio/v2/internal/api"
-	"github.com/Ele-W/nexio/v2/internal/application"
-	"github.com/Ele-W/nexio/v2/internal/desktopnet"
-	"github.com/Ele-W/nexio/v2/internal/domain"
-	"github.com/Ele-W/nexio/v2/internal/repository"
+	"github.com/Ele-W/oryumo/v2/internal/api"
+	"github.com/Ele-W/oryumo/v2/internal/application"
+	"github.com/Ele-W/oryumo/v2/internal/desktopnet"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/repository"
 )
 
 // TestManagerAccountBoundary 使用真实数据库与服务器会话，校验同一 OS 用户下的 A/B 账户边界。
@@ -89,7 +89,7 @@ func TestManagerAccountBoundary(t *testing.T) {
 		return created.Device.ID, created.Code
 	}
 	id, code := device(a)
-	dir := filepath.Join(t.TempDir(), "NexioConnect-test")
+	dir := filepath.Join(t.TempDir(), "OryumoConnect-test")
 	m, err := NewManager(ctx, dir, cancel)
 	if err != nil {
 		t.Fatal(err)
@@ -177,7 +177,7 @@ func TestManagerAccountBoundary(t *testing.T) {
 
 // TestCorruptBindingRecovery 保证密文损坏后仍可明确重置，不能静默覆盖原有绑定。
 func TestCorruptBindingRecovery(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "NexioConnect-corrupt")
+	dir := filepath.Join(t.TempDir(), "OryumoConnect-corrupt")
 	if err := secureDirectory(dir); err != nil {
 		t.Fatal(err)
 	}

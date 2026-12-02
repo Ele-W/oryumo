@@ -7,7 +7,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/Ele-W/nexio/v2/internal/desktopnet"
+	"github.com/Ele-W/oryumo/v2/internal/desktopnet"
 )
 
 // Request 不接受可信所有者字段，绑定账户只能通过服务器验证的会话推导。

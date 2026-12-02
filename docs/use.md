@@ -2,50 +2,50 @@
 ## 无配置文件模式
 此模式的各种配置在服务端web管理中完成,客户端除运行一条命令外无需任何其他设置
 ```
- ./nexio-client -server=ip:port -vkey=web界面中显示的密钥
+ ./oryumo-client -server=ip:port -vkey=web界面中显示的密钥
 ```
 ## 注册到系统服务(开机启动、守护进程)
 对于linux、darwin
-- 注册：`sudo ./nexio-client install 其他参数（例如-server=xx -vkey=xx或者-config=xxx）`
-- 启动：`sudo nexio-client start`
-- 停止：`sudo nexio-client stop`
-- 如果需要更换命令内容需要先卸载`./nexio-client uninstall`，再重新注册
+- 注册：`sudo ./oryumo-client install 其他参数（例如-server=xx -vkey=xx或者-config=xxx）`
+- 启动：`sudo oryumo-client start`
+- 停止：`sudo oryumo-client stop`
+- 如果需要更换命令内容需要先卸载`./oryumo-client uninstall`，再重新注册
 
 对于windows，使用管理员身份运行cmd
 
-- 注册：`nexio-client.exe install 其他参数（例如-server=xx -vkey=xx或者-config=xxx）`
-- 启动：`nexio-client.exe start`
-- 停止：`nexio-client.exe stop`
-- 如果需要更换命令内容需要先卸载`nexio-client.exe uninstall`，再重新注册
-- 若需客户端异常退出后自动重启，打开 Windows“服务”，找到 nexio 客户端服务，在“属性 → 恢复”中将第一次、第二次和后续失败操作设为“重新启动服务”。
+- 注册：`oryumo-client.exe install 其他参数（例如-server=xx -vkey=xx或者-config=xxx）`
+- 启动：`oryumo-client.exe start`
+- 停止：`oryumo-client.exe stop`
+- 如果需要更换命令内容需要先卸载`oryumo-client.exe uninstall`，再重新注册
+- 若需客户端异常退出后自动重启，打开 Windows“服务”，找到 oryumo 客户端服务，在“属性 → 恢复”中将第一次、第二次和后续失败操作设为“重新启动服务”。
 
-注册到服务后，日志文件windows位于当前目录下，linux和darwin位于/var/log/nexio-client.log
+注册到服务后，日志文件windows位于当前目录下，linux和darwin位于/var/log/oryumo-client.log
 
 ## 客户端更新
 首先进入到对于的客户端二进制文件目录
 
-请首先执行`sudo nexio-client stop`或者`nexio-client.exe stop`停止运行，然后
+请首先执行`sudo oryumo-client stop`或者`oryumo-client.exe stop`停止运行，然后
 
 对于linux
 ```shell
- sudo nexio-client-update update
+ sudo oryumo-client-update update
 ```
 对于windows
 ```shell
-nexio-client-update.exe update
+oryumo-client-update.exe update
 ```
 
-更新完成后，执行执行`sudo nexio-client start`或者`nexio-client.exe start`重新运行即可完成升级
+更新完成后，执行执行`sudo oryumo-client start`或者`oryumo-client.exe start`重新运行即可完成升级
 
-如果无法更新成功，可以直接自行下载releases压缩包然后覆盖原有的nexio-client二进制文件
+如果无法更新成功，可以直接自行下载releases压缩包然后覆盖原有的oryumo-client二进制文件
 
 ## 配置文件模式
-此模式使用nexio的公钥或者客户端私钥验证，各种配置在客户端完成，同时服务端web也可以进行管理
+此模式使用oryumo的公钥或者客户端私钥验证，各种配置在客户端完成，同时服务端web也可以进行管理
 ```
- ./nexio-client -config=nexio-client配置文件路径
+ ./oryumo-client -config=oryumo-client配置文件路径
 ```
 ## 配置文件说明
-[示例配置文件](https://github.com/Ele-W/nexio/tree/master/conf/nexio-client.conf)
+[示例配置文件](https://github.com/Ele-W/oryumo/tree/master/conf/oryumo-client.conf)
 #### 全局配置
 ```ini
 [common]
@@ -86,7 +86,7 @@ vkey=123
 host=a.proxy.com
 target_addr=127.0.0.1:8080,127.0.0.1:8082
 host_change=www.proxy.com
-header_set_proxy=nexio
+header_set_proxy=oryumo
 ```
 项 | 含义
 ---|---
@@ -94,7 +94,7 @@ web1 | 备注
 host | 域名(http|https都可解析)
 target_addr|内网目标，负载均衡时多个目标，逗号隔开
 host_change|请求host修改
-header_xxx|请求header修改或添加，header_proxy表示添加header proxy:nexio
+header_xxx|请求header修改或添加，header_proxy表示添加header proxy:oryumo
 
 #### tcp隧道模式
 
@@ -195,7 +195,7 @@ target_addr|内网目标
 
 
 #### 文件访问模式
-利用nexio提供一个公网可访问的本地文件服务，此模式仅客户端使用配置文件模式方可启动
+利用oryumo提供一个公网可访问的本地文件服务，此模式仅客户端使用配置文件模式方可启动
 
 ```ini
 [common]

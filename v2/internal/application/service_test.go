@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Ele-W/nexio/v2/internal/domain"
-	"github.com/Ele-W/nexio/v2/internal/repository"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/repository"
 )
 
 // TestEndpointPolicy 验证 HTTP 账户命名空间、DNS 长度和目标格式，防止入口校验只停留在前端。

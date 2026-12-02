@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Ele-W/nexio/v2/internal/application"
-	"github.com/Ele-W/nexio/v2/internal/auth"
-	"github.com/Ele-W/nexio/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/application"
+	"github.com/Ele-W/oryumo/v2/internal/auth"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -166,7 +166,7 @@ func (s *Server) decode(w http.ResponseWriter, r *http.Request, value any) bool 
 // protected 从 Cookie 推导当前账户；写操作额外验证与当前会话绑定的 CSRF 摘要。
 func (s *Server) protected(next func(http.ResponseWriter, *http.Request, domain.User)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cookie, err := r.Cookie("nexio_v2_session")
+		cookie, err := r.Cookie("oryumo_v2_session")
 		if err != nil {
 			s.fail(w, domain.ErrUnauthorized)
 			return
@@ -177,7 +177,7 @@ func (s *Server) protected(next func(http.ResponseWriter, *http.Request, domain.
 			return
 		}
 		// 可选账户绑定头只用于防止浏览器跨标签页 Cookie 切换串台，绝不作为授权身份来源。
-		if expected := r.Header.Get("X-NEXIO-Account"); expected != "" && expected != u.ID {
+		if expected := r.Header.Get("X-ORYUMO-Account"); expected != "" && expected != u.ID {
 			s.fail(w, domain.ErrUnauthorized)
 			return
 		}
@@ -258,7 +258,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 登录时替换本浏览器旧会话，切换账户后旧 Cookie 不继续有效。
-	if old, err := r.Cookie("nexio_v2_session"); err == nil {
+	if old, err := r.Cookie("oryumo_v2_session"); err == nil {
 		if previous, _, err := s.service.Store.Session(r.Context(), old.Value); err == nil {
 			if err = s.service.Store.Logout(r.Context(), previous.ID, old.Value); err != nil {
 				s.fail(w, err)
@@ -270,8 +270,8 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.cookie(w, "nexio_v2_session", token, true, 43200)
-	s.cookie(w, "nexio_v2_csrf", csrf, false, 43200)
+	s.cookie(w, "oryumo_v2_session", token, true, 43200)
+	s.cookie(w, "oryumo_v2_csrf", csrf, false, 43200)
 	s.json(w, 200, map[string]any{"user": u})
 }
 
@@ -282,13 +282,13 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request, u domain.User) 
 
 // logout 只撤销网页登录；设备登记保持独立。
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, u domain.User) {
-	c, _ := r.Cookie("nexio_v2_session")
+	c, _ := r.Cookie("oryumo_v2_session")
 	if err := s.service.Store.Logout(r.Context(), u.ID, c.Value); err != nil {
 		s.fail(w, err)
 		return
 	}
-	s.cookie(w, "nexio_v2_session", "", true, -1)
-	s.cookie(w, "nexio_v2_csrf", "", false, -1)
+	s.cookie(w, "oryumo_v2_session", "", true, -1)
+	s.cookie(w, "oryumo_v2_csrf", "", false, -1)
 	w.WriteHeader(204)
 }
 

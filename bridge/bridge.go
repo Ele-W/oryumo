@@ -1,7 +1,7 @@
 package bridge
 
 import (
-	"github.com/Ele-W/nexio/lib/mux"
+	"github.com/Ele-W/oryumo/lib/mux"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -12,13 +12,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Ele-W/nexio/lib/common"
-	"github.com/Ele-W/nexio/lib/conn"
-	"github.com/Ele-W/nexio/lib/crypt"
-	"github.com/Ele-W/nexio/lib/file"
-	"github.com/Ele-W/nexio/lib/version"
-	"github.com/Ele-W/nexio/server/connection"
-	"github.com/Ele-W/nexio/server/tool"
+	"github.com/Ele-W/oryumo/lib/common"
+	"github.com/Ele-W/oryumo/lib/conn"
+	"github.com/Ele-W/oryumo/lib/crypt"
+	"github.com/Ele-W/oryumo/lib/file"
+	"github.com/Ele-W/oryumo/lib/version"
+	"github.com/Ele-W/oryumo/server/connection"
+	"github.com/Ele-W/oryumo/server/tool"
 	"github.com/astaxie/beego"
 	"github.com/astaxie/beego/logs"
 )

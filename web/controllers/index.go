@@ -1,9 +1,9 @@
 package controllers
 
 import (
-	"github.com/Ele-W/nexio/lib/file"
-	"github.com/Ele-W/nexio/server"
-	"github.com/Ele-W/nexio/server/tool"
+	"github.com/Ele-W/oryumo/lib/file"
+	"github.com/Ele-W/oryumo/server"
+	"github.com/Ele-W/oryumo/server/tool"
 
 	"github.com/astaxie/beego"
 )

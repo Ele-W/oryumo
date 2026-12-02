@@ -436,7 +436,7 @@
 				<v:ud v:nameU="visLegendShape" v:prompt="" v:val="VT0(2):26"/>
 			</v:userDefs>
 			<title>主机</title>
-			<desc>NEXIO_CLIENT Client 10.0.0.2 Dial To: -&#62;10.0.0.3:PORT -&#62;10.0.0.4:PORT ...</desc>
+			<desc>ORYUMO_CLIENT Client 10.0.0.2 Dial To: -&#62;10.0.0.3:PORT -&#62;10.0.0.4:PORT ...</desc>
 			<g id="shape17-72" v:mID="17" v:groupContext="shape" transform="translate(5.68158,0)">
 				<title>工作表.17</title>
 				<path d="M0 595.28 L59.5 595.28 L59.5 524.41 L0 524.41 L0 595.28 Z" class="st7"/>
@@ -477,7 +477,7 @@
 			<g id="shape16-82" v:mID="16" v:groupContext="groupContent">
 				<v:textBlock v:margins="rect(4,4,4,4)" v:tabSpace="42.5197"/>
 				<v:textRect cx="35.4331" cy="674.877" width="130.38" height="159.204"/>
-				<text x="20.18" y="615.48" class="st3" v:langID="2052"><v:paragraph v:horizAlign="1"/><v:tabList/>NEXIO_CLIENT<v:newlineChar/><tspan
+				<text x="20.18" y="615.48" class="st3" v:langID="2052"><v:paragraph v:horizAlign="1"/><v:tabList/>ORYUMO_CLIENT<v:newlineChar/><tspan
 							x="14.28" dy="1.2em" class="st6">Client<v:newlineChar/></tspan><tspan x="5.81" dy="1.2em" class="st6">10.0.0.2<v:newlineChar/></tspan><tspan
 							x="7.88" dy="1.2em" class="st6">Dial To:<v:newlineChar/></tspan><tspan x="-23.72" dy="1.2em"
 							class="st6">-</tspan>&#62;10.0.0.3:PORT<v:newlineChar/><tspan x="-23.72" dy="1.2em" class="st6">-</tspan>&#62;10.0.0.4:PORT<v:newlineChar/><tspan
@@ -533,7 +533,7 @@
 				<v:ud v:nameU="visLegendShape" v:prompt="" v:val="VT0(2):26"/>
 			</v:userDefs>
 			<title>主机.20</title>
-			<desc>NEXIO Server 1.1.1.1 Listen On: 8003-&#62;10.0.0.3:PORT 8004-&#62;10.0....</desc>
+			<desc>Oryumo Server 1.1.1.1 Listen On: 8003-&#62;10.0.0.3:PORT 8004-&#62;10.0....</desc>
 			<g id="shape21-91" v:mID="21" v:groupContext="shape" transform="translate(5.68158,0)">
 				<title>工作表.21</title>
 				<path d="M0 595.28 L59.5 595.28 L59.5 524.41 L0 524.41 L0 595.28 Z" class="st7"/>
@@ -574,7 +574,7 @@
 			<g id="shape20-101" v:mID="20" v:groupContext="groupContent">
 				<v:textBlock v:margins="rect(4,4,4,4)" v:tabSpace="42.5197"/>
 				<v:textRect cx="35.4331" cy="674.877" width="166.87" height="159.204"/>
-				<text x="20.84" y="615.48" class="st3" v:langID="2052"><v:paragraph v:horizAlign="1"/><v:tabList/>NEXIO<v:newlineChar/><tspan
+				<text x="20.84" y="615.48" class="st3" v:langID="2052"><v:paragraph v:horizAlign="1"/><v:tabList/>Oryumo<v:newlineChar/><tspan
 							x="12" dy="1.2em" class="st6">Server<v:newlineChar/></tspan><tspan x="10.37" dy="1.2em" class="st6">1.1.1.1<v:newlineChar/></tspan><tspan
 							x="-1.29" dy="1.2em" class="st6">Listen On:<v:newlineChar/></tspan><tspan x="-41.96" dy="1.2em"
 							class="st6">8003</tspan>-&#62;10.0.0.3:PORT<v:newlineChar/><tspan x="-41.96" dy="1.2em" class="st6">8004</tspan>-&#62;10.0.0.4:PORT<v:newlineChar/><tspan
@@ -735,7 +735,7 @@
 						x="19.46" dy="1.2em" class="st6">Multi Conn</tspan></text>		</g>
 		<g id="shape1006-159" v:mID="1006" v:groupContext="shape" v:layerMember="0" transform="translate(277.783,-354.331)">
 			<title>动态连接线.1006</title>
-			<desc>NEXIO &#38; NEXIO_CLIENT Multiplexing Connection TCP or KCP Only One Conn Pe...</desc>
+			<desc>Oryumo &#38; ORYUMO_CLIENT Multiplexing Connection TCP or KCP Only One Conn Pe...</desc>
 			<v:userDefs>
 				<v:ud v:nameU="visVersion" v:prompt="" v:val="VT0(15):26"/>
 			</v:userDefs>
@@ -743,10 +743,10 @@
 			<v:textRect cx="70.4362" cy="602.362" width="103.62" height="159.204"/>
 			<path d="M7.68 602.36 L8.04 602.36 L132.83 602.36" class="st10"/>
 			<rect v:rectContext="textBkgnd" x="24.6671" y="526.762" width="91.5381" height="151.2" class="st12"/>
-			<text x="30.38" y="542.96" class="st13" v:langID="2052"><v:paragraph v:horizAlign="1"/><v:tabList/>NEXIO &#38; NEXIO_CLIENT<v:newlineChar/><tspan
+			<text x="30.38" y="542.96" class="st13" v:langID="2052"><v:paragraph v:horizAlign="1"/><v:tabList/>Oryumo &#38; ORYUMO_CLIENT<v:newlineChar/><tspan
 						x="24.67" dy="1.2em" class="st6">Multiplexing<v:newlineChar/></tspan><tspan x="28.6" dy="1.2em" class="st6">Connection<v:newlineChar/></tspan><tspan
 						x="30.53" dy="1.2em" class="st6">TCP or KCP<v:newlineChar/></tspan><tspan x="36.41" dy="1.2em" class="st6">Only One<v:newlineChar/></tspan><tspan
-						x="32.66" dy="1.2em" class="st6">Conn Peer<v:newlineChar/></tspan><tspan x="55.18" dy="1.2em" class="st6">NEXIO_CLIENT</tspan></text>		</g>
+						x="32.66" dy="1.2em" class="st6">Conn Peer<v:newlineChar/></tspan><tspan x="55.18" dy="1.2em" class="st6">ORYUMO_CLIENT</tspan></text>		</g>
 		<g id="shape1007-174" v:mID="1007" v:groupContext="shape" v:layerMember="0" transform="translate(603.767,-380.876)">
 			<title>动态连接线.1007</title>
 			<desc>-&#62;PORT Multi Conn</desc>
@@ -785,7 +785,7 @@
 						x="27.44" dy="1.2em" class="st6">Multi Conn</tspan></text>		</g>
 		<g id="shape1010-204" v:mID="1010" v:groupContext="shape" v:layerMember="0" transform="translate(488.431,-340.157)">
 			<title>动态连接线.1010</title>
-			<desc>NEXIO &#38; NEXIO_CLIENT</desc>
+			<desc>Oryumo &#38; ORYUMO_CLIENT</desc>
 			<v:userDefs>
 				<v:ud v:nameU="visVersion" v:prompt="" v:val="VT0(15):26"/>
 			</v:userDefs>
@@ -793,8 +793,8 @@
 			<v:textRect cx="27.9165" cy="588.189" width="90" height="72.8036"/>
 			<path d="M7.68 588.19 L8.04 588.19 L47.79 588.19" class="st10"/>
 			<rect v:rectContext="textBkgnd" x="12.6587" y="555.789" width="30.5156" height="64.7998" class="st12"/>
-			<text x="13.32" y="571.99" class="st13" v:langID="2052"><v:paragraph v:horizAlign="1"/><v:tabList/>NEXIO<v:newlineChar/><tspan
-						x="21.78" dy="1.2em" class="st6">&#38;<v:newlineChar/></tspan><tspan x="12.66" dy="1.2em" class="st6">NEXIO_CLIENT</tspan></text>		</g>
+			<text x="13.32" y="571.99" class="st13" v:langID="2052"><v:paragraph v:horizAlign="1"/><v:tabList/>Oryumo<v:newlineChar/><tspan
+						x="21.78" dy="1.2em" class="st6">&#38;<v:newlineChar/></tspan><tspan x="12.66" dy="1.2em" class="st6">ORYUMO_CLIENT</tspan></text>		</g>
 		<g id="shape1011-215" v:mID="1011" v:groupContext="shape" transform="translate(34.0157,-62.8844)">
 			<title>工作表.1011</title>
 			<path d="M0 595.28 L398.27 595.28 L398.27 85.04 L0 85.04 L0 595.28 Z" class="st14"/>

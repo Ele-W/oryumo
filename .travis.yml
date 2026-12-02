@@ -5,7 +5,7 @@ go:
 services:
   - docker
 script:
-  - GOPROXY=direct go test -v ./cmd/nexio/
+  - GOPROXY=direct go test -v ./cmd/oryumo/
 os:
   - linux
 before_deploy:
@@ -49,7 +49,7 @@ deploy:
   - windows_386_server.tar.gz
   - windows_amd64_client.tar.gz
   - windows_amd64_server.tar.gz
-  - nexio-client_sdk.tar.gz
+  - oryumo-client_sdk.tar.gz
   - android_client.apk
   on:
     tags: true

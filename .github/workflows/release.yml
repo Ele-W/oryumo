@@ -67,7 +67,7 @@ jobs:
           windows_386_server.tar.gz
           windows_amd64_client.tar.gz
           windows_amd64_server.tar.gz
-          nexio-client_sdk.tar.gz
+          oryumo-client_sdk.tar.gz
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         
@@ -118,23 +118,23 @@ jobs:
       with:
         username: ${{ secrets.DOCKERHUB_USERNAME }}
         password: ${{ secrets.DOCKERHUB_TOKEN }}
-    - name: Build and push nexio
+    - name: Build and push oryumo
       uses: docker/build-push-action@v2
       with:
         context: .
-        file: ./Dockerfile.nexio
+        file: ./Dockerfile.oryumo
         platforms: linux/amd64,linux/arm,linux/arm64
         push: true
         tags: |
-          ${{ secrets.DOCKERHUB_USERNAME }}/nexio:latest
-          ${{ secrets.DOCKERHUB_USERNAME }}/nexio:${{ env.RELEASE_VERSION }}
-    - name: Build and push nexio-client
+          ${{ secrets.DOCKERHUB_USERNAME }}/oryumo:latest
+          ${{ secrets.DOCKERHUB_USERNAME }}/oryumo:${{ env.RELEASE_VERSION }}
+    - name: Build and push oryumo-client
       uses: docker/build-push-action@v2
       with:
         context: .
-        file: ./Dockerfile.nexio-client
+        file: ./Dockerfile.oryumo-client
         platforms: linux/amd64,linux/arm,linux/arm64
         push: true
         tags: |
-          ${{ secrets.DOCKERHUB_USERNAME }}/nexio-client:latest
-          ${{ secrets.DOCKERHUB_USERNAME }}/nexio-client:${{ env.RELEASE_VERSION }}
+          ${{ secrets.DOCKERHUB_USERNAME }}/oryumo-client:latest
+          ${{ secrets.DOCKERHUB_USERNAME }}/oryumo-client:${{ env.RELEASE_VERSION }}

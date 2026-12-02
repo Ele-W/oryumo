@@ -1,7 +1,7 @@
 package install
 
 import (
-	"github.com/Ele-W/nexio/lib/common"
+	"github.com/Ele-W/oryumo/lib/common"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -134,17 +134,17 @@ RestartSec=120
 WantedBy=multi-user.target
 `
 
-func UpdateNexio() {
+func UpdateOryumo() {
 	destPath := downloadLatest("server")
 	//复制文件到对应目录
-	copyStaticFile(destPath, "nexio")
+	copyStaticFile(destPath, "oryumo")
 	fmt.Println("Update completed, please restart")
 }
 
-func UpdateNexioClient() {
+func UpdateOryumoClient() {
 	destPath := downloadLatest("client")
 	//复制文件到对应目录
-	copyStaticFile(destPath, "nexio-client")
+	copyStaticFile(destPath, "oryumo-client")
 	fmt.Println("Update completed, please restart")
 }
 
@@ -154,7 +154,7 @@ type release struct {
 
 func downloadLatest(bin string) string {
 	// get version
-	data, err := http.Get("https://api.github.com/repos/Ele-W/nexio/releases/latest")
+	data, err := http.Get("https://api.github.com/repos/Ele-W/oryumo/releases/latest")
 	if err != nil {
 		log.Fatal(err.Error())
 	}
@@ -168,7 +168,7 @@ func downloadLatest(bin string) string {
 	fmt.Println("the latest version is", version)
 	filename := runtime.GOOS + "_" + runtime.GOARCH + "_" + bin + ".tar.gz"
 	// download latest package
-	downloadUrl := fmt.Sprintf("https://github.com/Ele-W/nexio/releases/download/%s/%s", version, filename)
+	downloadUrl := fmt.Sprintf("https://github.com/Ele-W/oryumo/releases/download/%s/%s", version, filename)
 	fmt.Println("download package from ", downloadUrl)
 	resp, err := http.Get(downloadUrl)
 	if err != nil {
@@ -192,7 +192,7 @@ func downloadLatest(bin string) string {
 
 func copyStaticFile(srcPath, bin string) string {
 	path := common.GetInstallPath()
-	if bin == "nexio" {
+	if bin == "oryumo" {
 		//复制文件到对应目录
 		if err := CopyDir(filepath.Join(srcPath, "web", "views"), filepath.Join(path, "web", "views")); err != nil {
 			log.Fatalln(err)
@@ -226,7 +226,7 @@ func copyStaticFile(srcPath, bin string) string {
 	return binPath
 }
 
-func InstallNexioClient() {
+func InstallOryumoClient() {
 	path := common.GetInstallPath()
 	if !common.FileExists(path) {
 		err := os.Mkdir(path, 0755)
@@ -234,10 +234,10 @@ func InstallNexioClient() {
 			log.Fatal(err)
 		}
 	}
-	copyStaticFile(common.GetAppPath(), "nexio-client")
+	copyStaticFile(common.GetAppPath(), "oryumo-client")
 }
 
-func InstallNexio() string {
+func InstallOryumo() string {
 	path := common.GetInstallPath()
 	if common.FileExists(path) {
 		MkidrDirAll(path, "web/static", "web/views")
@@ -249,17 +249,17 @@ func InstallNexio() string {
 		}
 		chMod(filepath.Join(path, "conf"), 0766)
 	}
-	binPath := copyStaticFile(common.GetAppPath(), "nexio")
+	binPath := copyStaticFile(common.GetAppPath(), "oryumo")
 	log.Println("install ok!")
 	log.Println("Static files and configuration files in the current directory will be useless")
 	log.Println("The new configuration file is located in", path, "you can edit them")
 	if !common.IsWindows() {
 		log.Println(`You can start with:
-nexio start|stop|restart|uninstall|update or nexio-update update
+oryumo start|stop|restart|uninstall|update or oryumo-update update
 anywhere!`)
 	} else {
 		log.Println(`You can copy executable files to any directory and start working with:
-nexio.exe start|stop|restart|uninstall|update or nexio-update.exe update
+oryumo.exe start|stop|restart|uninstall|update or oryumo-update.exe update
 now!`)
 	}
 	chMod(common.GetLogPath(), 0777)

@@ -1,6 +1,6 @@
 # web api
 
-需要开启请先去掉`nexio.conf`中`auth_key`的注释并配置一个合适的密钥
+需要开启请先去掉`oryumo.conf`中`auth_key`的注释并配置一个合适的密钥
 ## webAPI验证说明
 - 采用auth_key的验证方式
 - 在提交的每个请求后面附带两个参数，`auth_key` 和`timestamp`
@@ -35,7 +35,7 @@ POST /auth/getauthkey
 ```
 将返回加密后的authKey，采用aes cbc加密，请使用与服务端配置文件中cryptKey相同的密钥进行解密
 
-**注意：** nexio配置文件中`auth_crypt_key`需为16位
+**注意：** oryumo配置文件中`auth_crypt_key`需为16位
 - 解密密钥长度128
 - 偏移量与密钥相同
 - 补码方式pkcs5padding

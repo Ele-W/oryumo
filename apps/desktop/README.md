@@ -1,4 +1,4 @@
-# nexio Connect Windows 桌面开发预览
+# Oryumo Connect Windows 桌面开发预览
 
 本版本把已评审的桌面信息结构落到真实 Wails 窗口：服务器登录、当前电脑登记、连接概览、TCP/HTTP 新建向导、隧道详情与期望启停、本机暂停/重连、脱敏连接日志、注销、解除设备和明确本地重置。
 
@@ -16,11 +16,11 @@ Windows 需要 Go 1.26+、Node.js 22.12+（本机使用 24.19）及已安装的 
 
 生成：
 
-- `v2/bin/desktop-windows/nexio-desktop.exe`：真实桌面窗口。
-- `v2/bin/desktop-windows/nexio-agent.exe`：独立后台程序，必须与窗口程序放在同一目录。
-- `v2/bin/NexioConnect-windows-x64.zip`：仅包含两个程序与使用说明，不包含账户、数据库、设备密钥或开发数据。
+- `v2/bin/desktop-windows/oryumo-desktop.exe`：真实桌面窗口。
+- `v2/bin/desktop-windows/oryumo-agent.exe`：独立后台程序，必须与窗口程序放在同一目录。
+- `v2/bin/OryumoConnect-windows-x64.zip`：仅包含两个程序与使用说明，不包含账户、数据库、设备密钥或开发数据。
 
-双击 `nexio-desktop.exe`，输入自己的 V2 服务器、用户名和密码。高级设置可填写 Agent 通道与私有 CA；远程连接校验证书，不提供跳过远程 TLS 校验的选项。本机验证可使用 `http://127.0.0.1:8090`、`127.0.0.1:8025` 以及“允许本机回环明文验证”。
+双击 `oryumo-desktop.exe`，输入自己的 V2 服务器、用户名和密码。高级设置可填写 Agent 通道与私有 CA；远程连接校验证书，不提供跳过远程 TLS 校验的选项。本机验证可使用 `http://127.0.0.1:8090`、`127.0.0.1:8025` 以及“允许本机回环明文验证”。
 
 登录后点击“接入此电脑”，设备名称默认为系统主机名。程序通过当前会话创建设备，后台兑换登记码、核对设备确实属于该账户，随后建立连接。桌面只显示当前电脑绑定设备的隧道，不把账户下另一台设备误认为本机。
 
@@ -43,7 +43,7 @@ Windows 需要 Go 1.26+、Node.js 22.12+（本机使用 24.19）及已安装的 
 
 ## 本机存储与权限
 
-默认数据目录为当前 OS 用户本地应用数据目录下的 `NexioConnect`：
+默认数据目录为当前 OS 用户本地应用数据目录下的 `OryumoConnect`：
 
 - `connection.json`：公开服务器地址、Bridge、CA 和开发连接设置，不保存密码或网页登录 Cookie。
 - `device-binding.bin`：当前 Windows 用户 DPAPI 加密的设备绑定与凭据。
@@ -67,9 +67,9 @@ go vet ./...
 使用实际独立 Agent 进程执行桌面集成测试：
 
 ```powershell
-$env:NEXIO_DESKTOP_AGENT_TEST_BINARY = (Resolve-Path ./bin/desktop-windows/nexio-agent.exe).Path
+$env:ORYUMO_DESKTOP_AGENT_TEST_BINARY = (Resolve-Path ./bin/desktop-windows/oryumo-agent.exe).Path
 go test ./internal/desktop -run TestDesktopNativeLifecycle -count=1 -v -timeout=90s
-Remove-Item Env:NEXIO_DESKTOP_AGENT_TEST_BINARY
+Remove-Item Env:ORYUMO_DESKTOP_AGENT_TEST_BINARY
 ```
 
 测试覆盖真实命名管道、当前用户 DPAPI、服务器会话验证、原生 Go 登录请求、设备登记、TCP/HTTP 转发、本机暂停/恢复、退出窗口用例后继续转发、B 无法控制 A、正常解除和停止后台进程。还覆盖错误归属登记码、注销后的旧证明、错误来源服务器、损坏凭据重置和原生 API 路径白名单。

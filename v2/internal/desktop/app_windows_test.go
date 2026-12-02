@@ -17,14 +17,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Ele-W/nexio/v2/internal/api"
-	"github.com/Ele-W/nexio/v2/internal/application"
-	"github.com/Ele-W/nexio/v2/internal/desktopnet"
-	"github.com/Ele-W/nexio/v2/internal/domain"
-	"github.com/Ele-W/nexio/v2/internal/engine"
-	"github.com/Ele-W/nexio/v2/internal/localagent"
-	"github.com/Ele-W/nexio/v2/internal/reconcile"
-	"github.com/Ele-W/nexio/v2/internal/repository"
+	"github.com/Ele-W/oryumo/v2/internal/api"
+	"github.com/Ele-W/oryumo/v2/internal/application"
+	"github.com/Ele-W/oryumo/v2/internal/desktopnet"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/engine"
+	"github.com/Ele-W/oryumo/v2/internal/localagent"
+	"github.com/Ele-W/oryumo/v2/internal/reconcile"
+	"github.com/Ele-W/oryumo/v2/internal/repository"
 )
 
 // TestDesktopNativeLifecycle 通过实际命名管道和网络证明桌面用例、账户边界与 Agent 生命周期。
@@ -70,14 +70,14 @@ func TestDesktopNativeLifecycle(t *testing.T) {
 	defer server.Close()
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprintf(w, "真实桌面数据:%s", r.URL.Path) }))
 	defer target.Close()
-	dir := filepath.Join(t.TempDir(), "NexioConnect-desktop")
+	dir := filepath.Join(t.TempDir(), "OryumoConnect-desktop")
 	managerCtx, stopManager := context.WithCancel(context.Background())
 	defer stopManager()
 	managerDone := make(chan error, 1)
 	launched := false
 	var external *os.Process
 	launch := func() error {
-		if binary := os.Getenv("NEXIO_DESKTOP_AGENT_TEST_BINARY"); binary != "" {
+		if binary := os.Getenv("ORYUMO_DESKTOP_AGENT_TEST_BINARY"); binary != "" {
 			if external == nil {
 				var err error
 				external, err = SpawnAgent(binary, dir)

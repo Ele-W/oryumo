@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Ele-W/nexio/v2/internal/agent"
-	"github.com/Ele-W/nexio/v2/internal/engine"
-	"github.com/Ele-W/nexio/v2/internal/reconcile"
+	"github.com/Ele-W/oryumo/v2/internal/agent"
+	"github.com/Ele-W/oryumo/v2/internal/engine"
+	"github.com/Ele-W/oryumo/v2/internal/reconcile"
 )
 
 // waitFor 对实际异步回执轮询，而不是用固定睡眠推断应用已经完成。

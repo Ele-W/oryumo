@@ -3,7 +3,7 @@ package client
 import (
 	"bufio"
 	"bytes"
-	"github.com/Ele-W/nexio/lib/mux"
+	"github.com/Ele-W/oryumo/lib/mux"
 	"net"
 	"net/http"
 	"strconv"
@@ -13,10 +13,10 @@ import (
 	"github.com/astaxie/beego/logs"
 	"github.com/xtaci/kcp-go"
 
-	"github.com/Ele-W/nexio/lib/common"
-	"github.com/Ele-W/nexio/lib/config"
-	"github.com/Ele-W/nexio/lib/conn"
-	"github.com/Ele-W/nexio/lib/crypt"
+	"github.com/Ele-W/oryumo/lib/common"
+	"github.com/Ele-W/oryumo/lib/config"
+	"github.com/Ele-W/oryumo/lib/conn"
+	"github.com/Ele-W/oryumo/lib/crypt"
 )
 
 type TRPClient struct {

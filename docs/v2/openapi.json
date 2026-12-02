@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "NEXIO V2 TCP/HTTP 管理与运行 API",
+    "title": "Oryumo V2 TCP/HTTP 管理与运行 API",
     "version": "0.2.0",
     "description": "管理 API 保存期望配置，独立 Engine 和 Agent 完成实际转发；依据 applied_version、state 与 last_error 判断生效情况。"
   },
@@ -105,7 +105,7 @@
         ],
         "parameters": [
           {
-            "name": "X-NEXIO-Account",
+            "name": "X-ORYUMO-Account",
             "in": "header",
             "required": false,
             "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
@@ -143,7 +143,7 @@
         ],
         "parameters": [
           {
-            "name": "X-NEXIO-Account",
+            "name": "X-ORYUMO-Account",
             "in": "header",
             "required": false,
             "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
@@ -199,7 +199,7 @@
         ],
         "parameters": [
           {
-            "name": "X-NEXIO-Account",
+            "name": "X-ORYUMO-Account",
             "in": "header",
             "required": false,
             "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
@@ -261,7 +261,7 @@
         ],
         "parameters": [
           {
-            "name": "X-NEXIO-Account",
+            "name": "X-ORYUMO-Account",
             "in": "header",
             "required": false,
             "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
@@ -344,7 +344,7 @@
             }
           },
           {
-            "name": "X-NEXIO-Account",
+            "name": "X-ORYUMO-Account",
             "in": "header",
             "required": false,
             "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
@@ -391,7 +391,7 @@
             }
           },
           {
-            "name": "X-NEXIO-Account",
+            "name": "X-ORYUMO-Account",
             "in": "header",
             "required": false,
             "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
@@ -552,7 +552,7 @@
         ],
         "parameters": [
           {
-            "name": "X-NEXIO-Account",
+            "name": "X-ORYUMO-Account",
             "in": "header",
             "required": false,
             "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
@@ -595,7 +595,7 @@
         ],
         "parameters": [
           {
-            "name": "X-NEXIO-Account",
+            "name": "X-ORYUMO-Account",
             "in": "header",
             "required": false,
             "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
@@ -666,7 +666,7 @@
             }
           },
           {
-            "name": "X-NEXIO-Account",
+            "name": "X-ORYUMO-Account",
             "in": "header",
             "required": false,
             "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
@@ -718,7 +718,7 @@
             }
           },
           {
-            "name": "X-NEXIO-Account",
+            "name": "X-ORYUMO-Account",
             "in": "header",
             "required": false,
             "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
@@ -793,7 +793,7 @@
             }
           },
           {
-            "name": "X-NEXIO-Account",
+            "name": "X-ORYUMO-Account",
             "in": "header",
             "required": false,
             "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
@@ -849,7 +849,7 @@
         ],
         "parameters": [
           {
-            "name": "X-NEXIO-Account",
+            "name": "X-ORYUMO-Account",
             "in": "header",
             "required": false,
             "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
@@ -1240,7 +1240,7 @@
       "cookieAuth": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "nexio_v2_session"
+        "name": "oryumo_v2_session"
       },
       "csrfToken": {
         "type": "apiKey",

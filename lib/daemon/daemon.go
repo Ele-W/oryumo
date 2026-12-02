@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Ele-W/nexio/lib/common"
+	"github.com/Ele-W/oryumo/lib/common"
 )
 
 func InitDaemon(f string, runPath string, pidPath string) {
@@ -47,7 +47,7 @@ func InitDaemon(f string, runPath string, pidPath string) {
 }
 
 func reload(f string, pidPath string) {
-	if f == "nexio" && !common.IsWindows() && !status(f, pidPath) {
+	if f == "oryumo" && !common.IsWindows() && !status(f, pidPath) {
 		log.Println("reload fail")
 		return
 	}

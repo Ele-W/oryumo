@@ -4,11 +4,11 @@
 
 ## 身份与错误
 
-网页登录通过 `nexio_v2_session` HttpOnly Cookie 认证，有效期 12 小时。所有会话写操作要求 `X-CSRF-Token`，其值来自同源的 `nexio_v2_csrf` Cookie。Cookie 为 SameSite=Strict，HTTPS 来源启用 Secure。GET 不产生配置变更。跨来源请求和公开 Host 不匹配返回 403；反向代理必须保留公开 Host。
+网页登录通过 `oryumo_v2_session` HttpOnly Cookie 认证，有效期 12 小时。所有会话写操作要求 `X-CSRF-Token`，其值来自同源的 `oryumo_v2_csrf` Cookie。Cookie 为 SameSite=Strict，HTTPS 来源启用 Secure。GET 不产生配置变更。跨来源请求和公开 Host 不匹配返回 403；反向代理必须保留公开 Host。
 
 所有者由会话推导，不能在请求体传入。额外字段会被拒绝。
 
-Web 还会发送可选 `X-NEXIO-Account` 头，绑定当前标签页已经加载的账户；与真实会话不一致时返回 401 并清空旧页上下文，防止其他标签页切换共享 Cookie 后发生串台。此头不能指定或替代认证身份。
+Web 还会发送可选 `X-ORYUMO-Account` 头，绑定当前标签页已经加载的账户；与真实会话不一致时返回 401 并清空旧页上下文，防止其他标签页切换共享 Cookie 后发生串台。此头不能指定或替代认证身份。
 
 ```json
 {"error":{"code":"conflict","message":"资源已变更或公开入口已被占用，请刷新后重试"}}
@@ -56,4 +56,4 @@ Web 还会发送可选 `X-NEXIO-Account` 头，绑定当前标签页已经加载
 
 ## Agent 数据通道
 
-设备通过独立 `-agent-listen` 地址建立控制及数据连接，不占用管理 API 路径。远程必须使用经过证书验证的 TLS；显式回环 IP 可以使用开发明文例外。控制消息采用不超过 16 KiB 的长度前缀 JSON，原始业务数据位于数据握手之后。服务端以设备凭据推导唯一设备，数据连接还必须兑换当前会话及隧道绑定的一次性票据。此协议不兼容旧 nexio-client/vkey，不提供用户资源读取权限。
+设备通过独立 `-agent-listen` 地址建立控制及数据连接，不占用管理 API 路径。远程必须使用经过证书验证的 TLS；显式回环 IP 可以使用开发明文例外。控制消息采用不超过 16 KiB 的长度前缀 JSON，原始业务数据位于数据握手之后。服务端以设备凭据推导唯一设备，数据连接还必须兑换当前会话及隧道绑定的一次性票据。此协议不兼容旧 oryumo-client/vkey，不提供用户资源读取权限。

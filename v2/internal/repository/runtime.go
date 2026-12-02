@@ -2,7 +2,7 @@ package repository
 
 import (
 	"context"
-	"github.com/Ele-W/nexio/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
 )
 
 // RuntimeItem 只供可信后台调和器使用；HTTP 没有无范围资源读取入口。

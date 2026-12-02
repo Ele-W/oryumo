@@ -2,7 +2,7 @@ package common
 
 import (
 	"bytes"
-	"github.com/Ele-W/nexio/lib/version"
+	"github.com/Ele-W/oryumo/lib/version"
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
@@ -18,7 +18,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Ele-W/nexio/lib/crypt"
+	"github.com/Ele-W/oryumo/lib/crypt"
 )
 
 //Get the corresponding IP address through domain name
@@ -316,7 +316,7 @@ func GetLocalUdpAddr() (net.Conn, error) {
 
 //parse template
 func ParseStr(str string) (string, error) {
-	tmp := template.New("nexio-client")
+	tmp := template.New("oryumo-client")
 	var err error
 	w := new(bytes.Buffer)
 	if tmp, err = tmp.Parse(str); err != nil {

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Activity, ArrowUpRight, ChevronRight, Copy, LayoutDashboard, LogOut, Monitor, Pause, Play, Plus, RefreshCw, Search, Shield, Waypoints, X, ChartNoAxesCombined } from 'lucide-vue-next'
+import { Activity, ChevronRight, Copy, LayoutDashboard, LogOut, Monitor, Pause, Play, Plus, RefreshCw, Search, Shield, Waypoints, X, ChartNoAxesCombined } from 'lucide-vue-next'
 import { ApiError, request, type Device, type Enrollment, type Tunnel, type TunnelInput } from '../../../packages/api-client'
 import LoginView from './components/LoginView.vue'
+import OryumoLogo from './components/OryumoLogo.vue'
 import TunnelWizard from './components/TunnelWizard.vue'
 import TunnelDetail from './components/TunnelDetail.vue'
 import { message, useWorkspace } from './useWorkspace'
@@ -115,7 +116,7 @@ async function revoke() {
   <div v-else-if="!session" class="startup" role="status">正在读取个人空间…</div>
   <div v-else class="app-shell">
     <aside class="sidebar">
-      <div class="brand"><span class="brand-mark">n<ArrowUpRight /></span><strong>NEXIO <small>控制台</small></strong></div>
+      <OryumoLogo caption="控制台" />
       <div class="account"><span class="avatar">{{ session.user.username[0]?.toUpperCase() }}</span><span>{{ session.user.username }}<small>个人账户</small></span></div>
       <span class="nav-label">工作空间</span>
       <nav aria-label="主导航"><button v-for="item in navigation" :key="item.id" :class="{ selected: nav === item.id }" :aria-current="nav === item.id ? 'page' : undefined" @click="changeNav(item.id)"><component :is="item.icon" />{{ item.title }}<small v-if="item.id === 'tunnels'">{{ tunnels.length }}</small></button></nav>
@@ -148,7 +149,7 @@ async function revoke() {
     </main>
     <TunnelWizard v-if="wizard" :devices="devices" :policy="session.policy" :busy="busy" :error="actionError" @close="wizard = false; actionError = ''" @save="saveTunnel" />
     <TunnelDetail v-if="selected" :key="selected.id" :tunnel="selected" :devices="devices" :busy="busy" :error="actionError" @close="selectedID = ''; actionError = ''" @refresh="refresh" @save="saveDetail" />
-    <dialog ref="deviceDialog" class="modal" aria-labelledby="device-title" @cancel="busy && $event.preventDefault()" @close="enrollment = null; actionError = ''"><header class="panel-header"><h2 id="device-title">{{ enrollment ? '设备登记码' : '接入设备' }}</h2><button class="icon-button" aria-label="关闭设备登记" :disabled="busy" @click="deviceDialog?.close()"><X /></button></header><div v-if="enrollment" class="panel-form"><p>登记码有效期 10 分钟，只能兑换一次。关闭后不再显示。</p><label>一次性登记码<textarea readonly :value="enrollment.enrollment_code" rows="3" aria-label="一次性登记码"></textarea></label><button @click="copy(enrollment.enrollment_code)"><Copy />复制登记码</button><p class="notice">在设备上运行 nexio-agent 并输入此登记码；连接地址与 TLS 参数见部署说明。此码不能用作旧版 nexio-client 的 vkey。</p></div><form v-else class="panel-form fields" @submit.prevent="createDevice"><label>设备名称<input v-model="deviceName" placeholder="例如：我的 Windows 电脑" required maxlength="80" /></label><label>操作系统<select v-model="platform"><option value="windows">Windows</option><option value="macos">macOS</option><option value="linux">Linux</option><option value="other">其他</option></select></label><p v-if="actionError" class="form-error" role="alert">{{ actionError }}</p><button class="primary" :disabled="busy">{{ busy ? '正在创建…' : '创建并生成登记码' }}</button></form></dialog>
+    <dialog ref="deviceDialog" class="modal" aria-labelledby="device-title" @cancel="busy && $event.preventDefault()" @close="enrollment = null; actionError = ''"><header class="panel-header"><h2 id="device-title">{{ enrollment ? '设备登记码' : '接入设备' }}</h2><button class="icon-button" aria-label="关闭设备登记" :disabled="busy" @click="deviceDialog?.close()"><X /></button></header><div v-if="enrollment" class="panel-form"><p>登记码有效期 10 分钟，只能兑换一次。关闭后不再显示。</p><label>一次性登记码<textarea readonly :value="enrollment.enrollment_code" rows="3" aria-label="一次性登记码"></textarea></label><button @click="copy(enrollment.enrollment_code)"><Copy />复制登记码</button><p class="notice">在设备上运行 oryumo-agent 并输入此登记码；连接地址与 TLS 参数见部署说明。此码不能用作旧版 oryumo-client 的 vkey。</p></div><form v-else class="panel-form fields" @submit.prevent="createDevice"><label>设备名称<input v-model="deviceName" placeholder="例如：我的 Windows 电脑" required maxlength="80" /></label><label>操作系统<select v-model="platform"><option value="windows">Windows</option><option value="macos">macOS</option><option value="linux">Linux</option><option value="other">其他</option></select></label><p v-if="actionError" class="form-error" role="alert">{{ actionError }}</p><button class="primary" :disabled="busy">{{ busy ? '正在创建…' : '创建并生成登记码' }}</button></form></dialog>
     <dialog ref="revokeDialog" class="modal" aria-labelledby="revoke-title" @cancel="busy && $event.preventDefault()" @close="revoking = null"><header class="panel-header"><h2 id="revoke-title">撤销设备</h2></header><div class="panel-form"><p>将撤销“{{ revoking?.name }}”的登记码和设备凭据，同时停用 {{ tunnels.filter(t => t.device_id === revoking?.id).length }} 条关联隧道配置。公开入口仍保留预留。</p><p v-if="actionError" class="form-error" role="alert">{{ actionError }}</p><div class="panel-actions"><button :disabled="busy" @click="revokeDialog?.close()">取消</button><button class="danger-button" :disabled="busy" @click="revoke">{{ busy ? '正在撤销…' : '确认撤销' }}</button></div></div></dialog>
     <div v-if="toast" class="toast" role="status" aria-live="polite">{{ toast }}</div>
   </div>

@@ -11,9 +11,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Ele-W/nexio/v2/internal/domain"
-	"github.com/Ele-W/nexio/v2/internal/engine"
-	"github.com/Ele-W/nexio/v2/internal/repository"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/engine"
+	"github.com/Ele-W/oryumo/v2/internal/repository"
 )
 
 // Service 是管理用例入口，后续接入 Engine 时仍保留本层的资源校验。

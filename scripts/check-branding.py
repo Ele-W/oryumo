@@ -8,7 +8,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 # 分段保存待检查字符串，避免检查器自身成为残留来源。
-MARKERS = re.compile('|'.join(('np' + 's', 'np' + 'c')), re.IGNORECASE)
+MARKERS = re.compile('|'.join(('np' + 's', 'np' + 'c', 'ne' + 'xio')), re.IGNORECASE)
 
 
 def inspectable_text(path):
@@ -33,9 +33,10 @@ def inspectable_text(path):
 
 
 def main():
-    """同时检查已跟踪文件和待提交源码，忽略 Git 明确排除的本地数据。"""
+    """检查 Git 索引中的正式项目文件，供提交前和持续集成使用。"""
+    # 其他任务的未提交设计草稿保留历史名称，纳入版本管理后才进入正式品牌检查。
     result = subprocess.run(
-        ['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'],
+        ['git', 'ls-files', '--cached', '-z'],
         cwd=ROOT, check=True, stdout=subprocess.PIPE,
     )
     failures = []

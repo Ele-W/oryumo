@@ -1,9 +1,9 @@
 .idea
 # 仅忽略根目录可执行文件，不能匹配同名源码目录。
-/nexio
-/nexio.exe
-/nexio-client
-/nexio-client.exe
+/oryumo
+/oryumo.exe
+/oryumo-client
+/oryumo-client.exe
 
 # V2 的本地工具链、数据库、构建产物与验证报告不纳入版本管理。
 /.tools/

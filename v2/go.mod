@@ -1,4 +1,4 @@
-module github.com/Ele-W/nexio/v2
+module github.com/Ele-W/oryumo/v2
 
 go 1.26.0
 

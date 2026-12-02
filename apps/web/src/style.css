@@ -34,11 +34,6 @@ label { display: grid; gap: 6px; }
 /* 主框架固定信息层级，侧栏在窄屏转为横向导航。 */
 .app-shell { display: grid; grid-template-columns: 215px minmax(0, 1fr); min-height: 100dvh; }
 .sidebar { display: flex; flex-direction: column; background: var(--side); border-right: 1px solid var(--line); padding: 24px 14px 18px; }
-.brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
-.brand strong { font-size: 19px; font-weight: 650; }
-.brand small { font-size: 12px; font-weight: 400; }
-.brand-mark { width: 31px; height: 31px; display: inline-flex; align-items: center; justify-content: center; position: relative; background: var(--accent); color: var(--accent-text); font-size: 26px; border-radius: 8px; line-height: 1; }
-.brand-mark svg { width: 13px; height: 13px; margin-left: -3px; align-self: flex-start; margin-top: 4px; }
 .account { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 10px; margin: 26px 0 24px; overflow-wrap: anywhere; }
 .account small, .sidebar-bottom small { display: block; }
 .avatar { width: 28px; height: 28px; flex-shrink: 0; display: grid; place-items: center; border-radius: 6px; color: var(--accent); background: var(--accent-soft); }

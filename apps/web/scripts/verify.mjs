@@ -14,14 +14,14 @@ const root = fileURLToPath(new URL('../../../', import.meta.url))
 const backend = path.join(root, 'v2')
 const output = path.join(root, 'apps/web/.verification', Date.now().toString())
 await mkdir(output, { recursive: true })
-const binary = process.env.NEXIO_V2_BINARY ?? path.join(backend, 'bin', process.platform === 'win32' ? 'nexio-v2.exe' : 'nexio-v2')
-if (!existsSync(binary)) throw new Error('请先编译 v2/bin/nexio-v2，再执行浏览器验证')
+const binary = process.env.ORYUMO_V2_BINARY ?? path.join(backend, 'bin', process.platform === 'win32' ? 'oryumo-v2.exe' : 'oryumo-v2')
+if (!existsSync(binary)) throw new Error('请先编译 v2/bin/oryumo-v2，再执行浏览器验证')
 const db = path.join(output, 'browser.db')
 const password = randomBytes(20).toString('hex')
 
 // 密码仅通过子进程环境传递，不进入命令行参数、截图或日志。
 for (const name of ['alice', 'bravo']) {
-  const result = spawnSync(binary, ['-db', db, '-create-user', name], { cwd: backend, env: { ...process.env, NEXIO_INITIAL_PASSWORD: password }, windowsHide: true, encoding: 'utf8' })
+  const result = spawnSync(binary, ['-db', db, '-create-user', name], { cwd: backend, env: { ...process.env, ORYUMO_INITIAL_PASSWORD: password }, windowsHide: true, encoding: 'utf8' })
   if (result.status !== 0) throw new Error(`创建测试账户失败：${result.stderr}`)
 }
 
@@ -47,7 +47,7 @@ let page
 let agentProcess
 const checks = []
 const errors = []
-const executablePath = process.env.NEXIO_WEB_BROWSER ?? (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined)
+const executablePath = process.env.ORYUMO_WEB_BROWSER ?? (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined)
 
 try {
   for (let i = 0; i < 60; i++) {
@@ -63,6 +63,19 @@ try {
   page.setDefaultTimeout(15000)
   page.on('pageerror', error => errors.push(error.message))
   await page.goto(origin)
+  // 验证正式标识及其依赖资源已随当前构建发布，避免提交组件却遗漏图片或图标。
+  await page.getByRole('img', { name: 'Oryumo · 控制台', exact: true }).waitFor()
+  assert.ok(await page.locator('.oryumo-brand__mark').evaluate(element => element.complete && element.naturalWidth > 0))
+  const wordmarkLoaded = await page.locator('.oryumo-brand__wordmark').evaluate(async element => {
+    const source = getComputedStyle(element).maskImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1]
+    if (!source) return false
+    const image = new Image()
+    image.src = source
+    try { await image.decode(); return image.naturalWidth > 0 } catch { return false }
+  })
+  assert.ok(wordmarkLoaded, 'Oryumo 字标图片必须可读取')
+  assert.equal((await fetch(new URL(await page.locator('link[rel="icon"]').getAttribute('href'), origin))).status, 200)
+  checks.push('Oryumo 标识、字标和页面图标资源可用')
   await page.getByLabel('用户名', { exact: true }).fill('alice')
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
@@ -80,10 +93,10 @@ try {
   checks.push('创建设备并签发一次性登记码')
 
   // 使用实际 CLI 完成一次性登记并启动后台连接，不用模拟在线或应用回执。
-  const agentBinary = path.join(backend, 'bin', process.platform === 'win32' ? 'nexio-agent.exe' : 'nexio-agent')
-  assert.ok(existsSync(agentBinary), '请先构建 nexio-agent')
+  const agentBinary = path.join(backend, 'bin', process.platform === 'win32' ? 'oryumo-agent.exe' : 'oryumo-agent')
+  assert.ok(existsSync(agentBinary), '请先构建 oryumo-agent')
   const credentialFile = path.join(output, 'agent.json')
-  agentProcess = spawn(agentBinary, ['-server', origin, '-bridge', `127.0.0.1:${agentPort}`, '-credentials', credentialFile, '-insecure-loopback'], { cwd: backend, env: { ...process.env, NEXIO_ENROLLMENT_CODE: code }, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'] })
+  agentProcess = spawn(agentBinary, ['-server', origin, '-bridge', `127.0.0.1:${agentPort}`, '-credentials', credentialFile, '-insecure-loopback'], { cwd: backend, env: { ...process.env, ORYUMO_ENROLLMENT_CODE: code }, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'] })
   await page.getByRole('button', { name: '新建隧道', exact: true }).first().click()
   await page.getByRole('button', { name: '下一步', exact: true }).click()
   await page.getByLabel('隧道名称', { exact: true }).fill('本地开发站点')
@@ -116,7 +129,7 @@ try {
   await page.getByRole('dialog').getByLabel('隧道名称', { exact: true }).fill('站点新名称')
   // 模拟另一页面先保存，真实返回 409；当前输入必须保留到用户显式载入最新版本。
   const current = await page.evaluate(async () => (await (await fetch('/api/v2/tunnels')).json()).items[0])
-  const csrf = (await context.cookies()).find(cookie => cookie.name === 'nexio_v2_csrf').value
+  const csrf = (await context.cookies()).find(cookie => cookie.name === 'oryumo_v2_csrf').value
   const concurrent = await context.request.patch(`${origin}/api/v2/tunnels/${current.id}`, { headers: { 'X-CSRF-Token': csrf }, data: { name: current.name, target: current.target, enabled: current.enabled, version: current.version } })
   assert.equal(concurrent.status(), 200)
   await page.getByRole('button', { name: '保存新版本' }).click()

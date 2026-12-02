@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Ele-W/nexio/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
 )
 
 // TestVersionOneMigration 使用真实首阶段表结构，证明升级不会丢失归属、入口与待处理事件。

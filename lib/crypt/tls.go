@@ -21,7 +21,7 @@ var (
 )
 
 func InitTls() {
-	c, k, err := generateKeyPair("NEXIO Org")
+	c, k, err := generateKeyPair("Oryumo Org")
 	if err == nil {
 		cert, err = tls.X509KeyPair(c, k)
 	}
