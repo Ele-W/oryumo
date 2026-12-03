@@ -50,7 +50,7 @@
 构建产物包括：
 
 - `OryumoConnect-windows-x86_64.zip`：Rust 窗口、Agent、版本清单与许可证。
-- `OryumoConnect-windows-x86_64-setup.exe`：当前用户级原生安装包。
+- `OryumoConnect-windows-x86_64-setup.exe` 为当前用户安装，启动后可选择简体中文或 English，安装及卸载向导均使用圆角窗口。
 - `OryumoConnect-macos-{aarch64,x86_64}.{zip,dmg}` 提供 macOS 更新包及磁盘映像。
 - `OryumoConnect-linux-{x86_64,aarch64}.zip` 用于 Linux 首次安装和在线更新。
 - `OryumoServer-windows-x86_64.zip`：Windows 服务端、管理网页及公开说明。
@@ -60,7 +60,7 @@
 
 ## 本地构建和验证
 
-Windows 构建需要 Rust 1.96+、Go 1.26+、Python 3、MSVC C++ 构建工具及 Windows SDK。安装包另需 Inno Setup 6。
+Windows 构建需要 Rust 1.96+、Go 1.26+、Python 3、MSVC C++ 构建工具及 Windows SDK。安装包使用 Inno Setup 6.7.1 构建，仓库已包含简体中文语言资源。
 
 ```powershell
 cargo test --locked --manifest-path apps/desktop-native/Cargo.toml

@@ -38,7 +38,7 @@ Windows 原生客户端：通过设备密钥接入多个服务器，在工作台
 
 | 系统 / 架构 | 客户端 | 下载或构建入口 | 安装方式 |
 | --- | --- | --- | --- |
-| Windows x64（Intel / AMD） | 原生桌面 | [安装向导 EXE](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-windows-x86_64-setup.exe) · [便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-windows-x86_64.zip) | 运行向导，或完整解压 ZIP 后运行 |
+| Windows x64（Intel / AMD） | 原生桌面 | [中英文安装向导 EXE](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-windows-x86_64-setup-zh-en.exe) · [便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-windows-x86_64.zip) | 安装时可选简体中文或 English，也可完整解压 ZIP 后运行 |
 | macOS Apple Silicon（M 系列） | 原生桌面 | [安装镜像 DMG](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-macos-aarch64.dmg) · [便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-macos-aarch64.zip) | 打开 DMG，将应用拖入“应用程序” |
 | macOS Intel | 原生桌面 | [安装镜像 DMG](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-macos-x86_64.dmg) · [更新 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-macos-x86_64.zip) | 将应用拖入应用程序目录 |
 | Linux x86_64 / ARM64 | 原生桌面 | [x86_64 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-linux-x86_64.zip) · [ARM64 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-linux-aarch64.zip) | 解压到用户可写目录，运行 `./oryumo-connect` |

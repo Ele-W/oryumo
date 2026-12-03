@@ -2,6 +2,7 @@
 """Turn an existing Oryumo desktop release ZIP into a native installer."""
 
 import argparse
+import codecs
 import hashlib
 import json
 import os
@@ -159,12 +160,20 @@ def inno_compiler():
     raise FileNotFoundError("Inno Setup 6 is required to build the Windows installer.")
 
 
-def smoke_windows(setup, payload, work, version):
+def smoke_windows(setup, payload, work, version, language):
+    """在独立目录验证指定语言、安装载荷和卸载后的用户文件。"""
     installed = work / "installed"
+    settings = work / "setup.inf"
     switches = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
-    run(setup, "/SP-", *switches, "/NOICONS", f"/DIR={installed}", timeout=90)
+    run(setup, "/SP-", *switches, "/NOICONS", f"/DIR={installed}",
+        f"/LANG={language}", f"/SAVEINF={settings}", timeout=90)
     uninstaller = installed / "unins000.exe"
     try:
+        # 从安装器实际保存的选择检查语言，避免指定语言缺失时英文回退掩盖错误。
+        raw_settings = settings.read_bytes()
+        encoding = "utf-16" if raw_settings.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) else "mbcs"
+        if f"Lang={language}" not in raw_settings.decode(encoding).splitlines():
+            raise ValueError(f"安装向导没有使用指定语言 {language}。")
         for name in WINDOWS_FILES:
             if sha256(installed / name) != sha256(payload / name):
                 raise ValueError(f"Installer did not preserve {name}.")
@@ -184,7 +193,7 @@ def smoke_windows(setup, payload, work, version):
         raise ValueError("Uninstaller left installed program files.")
     if (installed / "user.txt").read_text(encoding="utf-8") != "keep":
         raise ValueError("Uninstaller removed a user file.")
-    print("Windows install, Agent startup and uninstall verified.")
+    print(f"Windows 安装、Agent 启动及卸载验证通过（{language}）。")
 
 
 def build_windows(archive, work, output, manifest, test_install):
@@ -197,7 +206,11 @@ def build_windows(archive, work, output, manifest, test_install):
         f"/DOutputDir={output.parent}", f"/DOutputName={output.stem}",
         SCRIPTS / "OryumoConnect.iss")
     if test_install:
-        smoke_windows(output, payload, work, manifest["version"])
+        # 两种语言使用同一个正式安装包，分别验证，保留文件的检查互不干扰。
+        for language in ("english", "chinesesimplified"):
+            language_work = work / language
+            language_work.mkdir()
+            smoke_windows(output, payload, language_work, manifest["version"], language)
 
 
 def main():
