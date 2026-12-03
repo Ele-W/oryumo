@@ -21,7 +21,7 @@ component TunnelCard inherits Panel {
             spacing: 8px; horizontal-stretch: 1;
             HorizontalLayout {
                 spacing: 10px;
-                Rectangle { width: 47px; height: 23px; border-radius: 5px; background: Theme.accent.with-alpha(0.12); Text { text: root.tunnel.protocol; color: Theme.accent; font-size: 11px; font-weight: 600; vertical-alignment: center; horizontal-alignment: center; } }
+                Rectangle { width: 47px; height: 23px; border-radius: 5px; background: Theme.accent.with-alpha(0.12); Text { text: root.tunnel.protocol; color: Theme.accent-ink; font-size: 11px; font-weight: 600; vertical-alignment: center; horizontal-alignment: center; } }
                 Title { text: root.tunnel.name; font-size: 16px; horizontal-stretch: 1; vertical-alignment: center; }
             }
             LineEdit { text: root.tunnel.address; read-only: true; accessible-label: "隧道访问地址"; }
@@ -61,6 +61,7 @@ export component ConnectWindow inherits Window {
     callback close-window();
     in-out property <bool> dark <=> Theme.dark;
     in-out property <color> accent <=> Theme.accent;
+    in-out property <color> accent-ink <=> Theme.accent-ink;
     in-out property <color> accent-text <=> Theme.accent-text;
     in-out property <ColorScheme> color-scheme <=> Palette.color-scheme;
     in-out property <int> page;
@@ -204,12 +205,9 @@ export component ConnectWindow inherits Window {
                                 height: connection-layout.min-height;
                                 connection-layout := VerticalLayout {
                                     padding: 24px; spacing: 18px;
-                                    HorizontalLayout { spacing: 16px; Icon { text: "\u{E770}"; font-size: 30px; width: 42px; color: Theme.accent; } VerticalLayout { spacing: 6px; Title { text: root.bound ? "这台电脑已接入" : "连接你的第一台电脑"; font-size: 22px; } Caption { text: root.hostname; } } Rectangle { horizontal-stretch: 1; } }
-                                    // 推荐使用服务端导出文件接入，手动密钥方式保留为备用入口。
-                                    HorizontalLayout {
-                                        spacing: 14px;
-                                        Text { text: "在服务端创建设备并导出配置，选择文件即可自动接入。"; color: Theme.muted; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
-                                    }
+                                    HorizontalLayout { spacing: 16px; Icon { text: "\u{E770}"; font-size: 30px; width: 42px; color: Theme.accent-ink; } VerticalLayout { spacing: 6px; Title { text: root.bound ? "这台电脑已接入" : "连接你的第一台电脑"; font-size: 22px; } Caption { text: root.hostname; } } Rectangle { horizontal-stretch: 1; } }
+                                    // 本期使用设备密钥接入，仅向尚未绑定的电脑显示操作引导。
+                                    if !root.bound: Text { text: "在服务端创建设备并复制一次性设备密钥，再将这台电脑接入。"; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
                                     Rectangle { height: 1px; background: Theme.line; }
                                     HorizontalLayout { spacing: 20px;
                                         VerticalLayout { spacing: 8px; horizontal-stretch: 1; Caption { text: "管理服务器"; } Text { text: root.server; color: Theme.text; font-size: 14px; overflow: elide; } }
@@ -226,7 +224,7 @@ export component ConnectWindow inherits Window {
                                             }
                                             Button { text: root.key-visible ? "隐藏" : "显示"; clicked => { root.key-visible = !root.key-visible; } }
                                         }
-                                        Caption { text: "也可手动填写连接配置，再粘贴一次性设备密钥接入。"; }
+                                        Caption { text: "请先确认服务器与 Agent 地址，再粘贴一次性设备密钥。"; }
                                     }
                                     HorizontalLayout { spacing: 10px;
                                         if !root.bound: PrimaryButton { text: root.busy ? "正在接入…" : "连接此电脑"; enabled: !root.busy && !root.device-key.is-empty; clicked => { root.connect(); } }

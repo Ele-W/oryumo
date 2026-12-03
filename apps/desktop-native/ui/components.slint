@@ -4,6 +4,7 @@ import { Slider } from "std-widgets.slint";
 export global Theme {
     in-out property <bool> dark: false;
     in-out property <color> accent: #6755d8;
+    in-out property <color> accent-ink: #6755d8;
     in-out property <color> accent-text: #ffffff;
     out property <color> background: dark ? #18191d : #f7f8fa;
     out property <color> sidebar: dark ? #1d1e23 : #f0f1f5;
@@ -46,7 +47,7 @@ export component Button inherits Rectangle {
     background: root.accented ? (pointer.pressed ? Theme.accent.darker(0.15) : pointer.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : pointer.has-hover ? Theme.hover : Theme.panel;
     border-radius: 6px;
     border-width: 1px;
-    border-color: focus.has-focus ? Theme.accent : root.accented ? transparent : Theme.line;
+    border-color: focus.has-focus ? Theme.accent-ink : root.accented ? Theme.accent-ink.with-alpha(0.45) : Theme.line;
     accessible-role: button;
     accessible-label: text;
     accessible-enabled: enabled;
@@ -55,7 +56,7 @@ export component Button inherits Rectangle {
     HorizontalLayout {
         padding-left: 12px; padding-right: 12px; spacing: 8px; alignment: center;
         if !root.glyph.is-empty: Icon { text: root.glyph; color: root.accented ? Theme.accent-text : Theme.muted; }
-        label := Text { text: root.text; color: root.accented ? Theme.accent-text : Theme.text; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+        label := Text { text: root.text; color: root.accented ? Theme.accent-text : Theme.text; font-size: 13px; font-weight: root.accented ? 600 : 400; horizontal-alignment: center; vertical-alignment: center; }
     }
     focus := FocusScope { enabled: root.enabled; key-pressed(event) => { if event.text == " " || event.text == "\n" { root.clicked(); return accept; } return reject; } }
     pointer := TouchArea { enabled: root.enabled; clicked => { focus.focus(); root.clicked(); } }
@@ -69,12 +70,12 @@ export component NavItem inherits Rectangle {
     in property <bool> selected;
     callback clicked();
     height: 44px; border-radius: 7px;
-    background: root.selected ? Theme.accent.with-alpha(0.14) : pointer.has-hover ? Theme.hover : transparent;
-    border-width: focus.has-focus ? 1px : 0px; border-color: Theme.accent;
+    background: root.selected ? Theme.accent-ink.with-alpha(0.14) : pointer.has-hover ? Theme.hover : transparent;
+    border-width: focus.has-focus ? 1px : 0px; border-color: Theme.accent-ink;
     accessible-role: button; accessible-label: text; accessible-action-default => { root.clicked(); }
     forward-focus: focus;
-    if root.selected: Rectangle { x: 0px; y: 14px; width: 3px; height: 16px; border-radius: 2px; background: Theme.accent; }
-    HorizontalLayout { padding-left: 15px; padding-right: 12px; spacing: 12px; Icon { text: root.glyph; color: root.selected ? Theme.accent : Theme.muted; } Text { text: root.text; color: root.selected ? Theme.accent : Theme.text; font-size: 13px; font-weight: root.selected ? 600 : 400; vertical-alignment: center; horizontal-stretch: 1; } }
+    if root.selected: Rectangle { x: 0px; y: 14px; width: 3px; height: 16px; border-radius: 2px; background: Theme.accent-ink; }
+    HorizontalLayout { padding-left: 15px; padding-right: 12px; spacing: 12px; Icon { text: root.glyph; color: root.selected ? Theme.accent-ink : Theme.muted; } Text { text: root.text; color: root.selected ? Theme.accent-ink : Theme.text; font-size: 13px; font-weight: root.selected ? 600 : 400; vertical-alignment: center; horizontal-stretch: 1; } }
     focus := FocusScope { key-pressed(event) => { if event.text == " " || event.text == "\n" { root.clicked(); return accept; } return reject; } }
     pointer := TouchArea { clicked => { focus.focus(); root.clicked(); } }
 }
@@ -95,10 +96,10 @@ export component WindowButton inherits Rectangle {
     in property <bool> close-button;
     callback clicked();
     width: 46px; height: 56px;
-    background: pointer.has-hover ? (close-button ? #c42b1c : Theme.hover) : transparent;
+    background: pointer.has-hover || focus.has-focus ? (close-button ? #c42b1c : Theme.hover) : transparent;
     accessible-role: button; accessible-label: label; accessible-action-default => { root.clicked(); }
     forward-focus: focus;
-    Icon { text: root.glyph; width: parent.width; height: parent.height; font-size: 10px; color: pointer.has-hover && root.close-button ? white : Theme.text; }
+    Icon { text: root.glyph; width: parent.width; height: parent.height; font-size: 10px; color: (pointer.has-hover || focus.has-focus) && root.close-button ? white : Theme.text; }
     focus := FocusScope { key-pressed(event) => { if event.text == " " || event.text == "\n" { root.clicked(); return accept; } return reject; } }
     pointer := TouchArea { clicked => { focus.focus(); root.clicked(); } }
 }
@@ -118,7 +119,7 @@ export component ColorPalette inherits Rectangle {
             min-height: 158px; background: root.tint; border-radius: 6px; clip: true;
             Rectangle { background: @linear-gradient(90deg, white, #ffffff00); }
             Rectangle { background: @linear-gradient(0deg, black, #00000000); }
-            Rectangle { x: root.saturation * (parent.width - 14px); y: (1 - root.value) * (parent.height - 14px); width: 14px; height: 14px; border-radius: 7px; border-width: 2px; border-color: white; background: Theme.accent; }
+            Rectangle { x: root.saturation * (parent.width - 14px); y: (1 - root.value) * (parent.height - 14px); width: 14px; height: 14px; border-radius: 7px; border-width: 2px; border-color: Theme.accent-text; background: Theme.accent; }
             spectrum-focus := FocusScope {
                 accessible-role: button;
                 accessible-label: "主题色盘，左右调整饱和度，上下调整明度";

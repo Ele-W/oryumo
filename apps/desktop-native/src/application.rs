@@ -385,6 +385,9 @@ fn preview_theme(ui: &ConnectWindow, sync_palette: bool) {
         return;
     };
     ui.set_accent(slint::Color::from_argb_encoded(0xff000000 | color));
+    ui.set_accent_ink(slint::Color::from_argb_encoded(
+        0xff000000 | colors::accent_ink(color, ui.get_dark()),
+    ));
     ui.set_accent_text(slint::Color::from_argb_encoded(colors::foreground(color)));
     if sync_palette {
         let (hue, saturation, value) = colors::rgb_to_hsv(color);
