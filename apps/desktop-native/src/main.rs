@@ -4,6 +4,7 @@ mod application;
 mod bridge;
 mod colors;
 mod state;
+mod window_frame;
 
 #[cfg(test)]
 mod tests;

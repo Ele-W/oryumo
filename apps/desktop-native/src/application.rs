@@ -53,6 +53,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let ui = ConnectWindow::new()?;
+    crate::window_frame::attach(&ui);
     let (sender, jobs) = mpsc::channel();
     let window = ui.as_weak();
     let worker = std::thread::spawn(move || work(jobs, window, agent, state_dir, ready_path));
@@ -395,6 +396,9 @@ fn preview_theme(ui: &ConnectWindow, sync_palette: bool) {
         return;
     };
     ui.set_accent(slint::Color::from_argb_encoded(0xff000000 | color));
+    ui.set_accent_ink(slint::Color::from_argb_encoded(
+        0xff000000 | colors::accent_ink(color, ui.get_dark()),
+    ));
     ui.set_accent_text(slint::Color::from_argb_encoded(colors::foreground(color)));
     if sync_palette {
         let (hue, saturation, value) = colors::rgb_to_hsv(color);

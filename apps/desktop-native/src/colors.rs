@@ -59,6 +59,17 @@ pub fn rgb_to_hsv(color: u32) -> (f32, f32, f32) {
 
 /// 根据相对亮度选择黑白按钮文字，使很浅或很深的自定义主题色仍然可读。
 pub fn foreground(color: u32) -> u32 {
+    if contrast(color, 0xffffff) >= 4.5 {
+        0xffffffff
+    } else if contrast(color, 0x111111) >= 4.5 {
+        0xff111111
+    } else {
+        0xff000000
+    }
+}
+
+/// 相对亮度使用 sRGB 线性化，不以简单 RGB 平均值判断主题文字是否清晰。
+fn luminance(color: u32) -> f64 {
     let channels = [((color >> 16) & 255), ((color >> 8) & 255), color & 255].map(|value| {
         let value = value as f64 / 255.0;
         if value <= 0.04045 {
@@ -67,17 +78,56 @@ pub fn foreground(color: u32) -> u32 {
             ((value + 0.055) / 1.055).powf(2.4)
         }
     });
-    let luminance = channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
-    if 1.05 / (luminance + 0.05) >= 4.5 {
-        0xffffffff
-    } else {
-        0xff111111
+    channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722
+}
+
+/// 计算两种颜色的文字对比度，供按钮前景和强调文字复用。
+fn contrast(a: u32, b: u32) -> f64 {
+    let a = luminance(a);
+    let b = luminance(b);
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// 保留用户选色作为按钮背景，仅调整文字用强调色的明度，避免白色或黑色主题字消失。
+pub fn accent_ink(color: u32, dark: bool) -> u32 {
+    let background = if dark { 0x222328 } else { 0xffffff };
+    let target = if dark { 255.0 } else { 0.0 };
+    for step in 0..=100 {
+        let amount = step as f64 / 100.0;
+        let channel = |shift: u32| {
+            let value = ((color >> shift) & 255u32) as f64;
+            (value + (target - value) * amount).round() as u32
+        };
+        let candidate = (channel(16) << 16) | (channel(8) << 8) | channel(0);
+        // 为侧栏与标签的轻微着色背景预留余量，避免透明混色后文字对比度再次降低。
+        if contrast(candidate, background) >= 7.0 {
+            return candidate;
+        }
     }
+    if dark { 0xffffff } else { 0 }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 极浅、极深和高饱和主题都保留可读文字，覆盖色盘直接选择黑白的边界。
+    #[test]
+    fn custom_color_text_stays_readable() {
+        for color in [
+            0xffffff,
+            0,
+            0xffff00,
+            0x00ffff,
+            0x0000ff,
+            DEFAULT_ACCENT,
+            0x777777,
+        ] {
+            assert!(contrast(color, foreground(color) & 0xffffff) >= 4.5);
+            assert!(contrast(accent_ink(color, false), 0xffffff) >= 4.5);
+            assert!(contrast(accent_ink(color, true), 0x222328) >= 4.5);
+        }
+    }
 
     /// 核对色盘六个主色、首尾闭合和黑白边界，防止色相条与选择结果错位。
     #[test]

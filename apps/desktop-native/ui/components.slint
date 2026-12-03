@@ -4,6 +4,7 @@ import { Slider } from "std-widgets.slint";
 export global Theme {
     in-out property <bool> dark: false;
     in-out property <color> accent: #6755d8;
+    in-out property <color> accent-ink: #6755d8;
     in-out property <color> accent-text: #ffffff;
     out property <color> background: dark ? #1b1921 : #fbf9f8;
     out property <color> sidebar: dark ? #201d26 : #f7f4f5;
@@ -43,7 +44,7 @@ export component Button inherits Rectangle {
     background: root.accented ? (pointer.pressed ? Theme.accent.darker(0.15) : pointer.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : pointer.has-hover ? Theme.hover : Theme.panel;
     border-radius: 8px;
     border-width: 1px;
-    border-color: focus.has-focus ? Theme.accent : root.accented ? transparent : Theme.line;
+    border-color: focus.has-focus ? Theme.accent-ink : root.accented ? Theme.accent-ink.with-alpha(0.45) : Theme.line;
     accessible-role: button;
     accessible-label: text;
     accessible-enabled: enabled;
@@ -103,7 +104,7 @@ export component NavItem inherits Rectangle {
     if root.selected && root.tab: Rectangle {
         width: root.header-tab ? 26px : parent.width - 28px; height: 3px;
         x: (parent.width - self.width) / 2; y: parent.height - self.height;
-        border-radius: 2px; background: Theme.accent;
+        border-radius: 2px; background: Theme.accent-ink;
     }
     focus := FocusScope {
         enabled: root.enabled;
@@ -115,7 +116,7 @@ export component NavItem inherits Rectangle {
 // 有色图标底座统一五个页面的视觉语言；图形使用系统符号库并与文字标签同时显示。
 export component IconTile inherits Rectangle {
     in property <string> glyph;
-    in property <color> tone: Theme.accent;
+    in property <color> tone: Theme.accent-ink;
     width: 44px; height: 44px; vertical-stretch: 0; border-radius: 11px;
     background: root.tone.with-alpha(Theme.dark ? 0.22 : 0.13);
     Icon { text: root.glyph; width: parent.width; height: parent.height; font-size: 23px; color: root.tone; }

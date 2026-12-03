@@ -23,6 +23,8 @@ export component ConnectWindow inherits Window {
     preferred-width: 1160px; preferred-height: 800px; min-width: 960px; min-height: 640px;
     background: Theme.background; default-font-family: "Microsoft YaHei UI"; default-font-size: 13px;
     // 品牌区和服务器侧栏共用宽度，使两列从窗口顶边一直对齐到底部。
+    in-out property <bool> native-frame;
+    in-out property <color> accent-ink <=> Theme.accent-ink;
     private property <length> sidebar-width: 228px;
     in-out property <int> settings-tab;
     in-out property <float> color-hue;
@@ -123,17 +125,17 @@ export component ConnectWindow inherits Window {
                             Rectangle { width: 30px; Image { y: (parent.height - self.height) / 2; source: @image-url("../../../packages/branding/assets/oryumo-mark.png"); width: 30px; height: 30px; } }
                             Text { text: "Oryumo Connect"; color: Theme.text; font-family: "Segoe UI"; font-size: 18px; font-weight: 650; vertical-alignment: center; horizontal-stretch: 1; }
                         }
-                        TitleDragArea { toggle-maximized => { root.maximized = !root.maximized; } }
+                        TitleDragArea { enabled: !root.native-frame; toggle-maximized => { root.maximized = !root.maximized; } }
                     }
                     Rectangle { width: 1px; background: Theme.line; }
                     HorizontalLayout {
                         padding-left: 12px; padding-top: 9px; padding-bottom: 9px; spacing: 4px; horizontal-stretch: 0;
                         for name[index] in ["连接概览", "隧道工作台", "连接诊断", "连接日志"]: NavItem {
-                            text: name; header-tab: true; selected: root.page == index; clicked => { root.page = index; }
+                            text: name; min-width: 110px; max-width: 110px; header-tab: true; selected: root.page == index; clicked => { root.page = index; }
                         }
                     }
                     // 留白独占剩余宽度，拖动命中区域与页签、系统按钮没有重叠。
-                    TitleDragArea { horizontal-stretch: 1; toggle-maximized => { root.maximized = !root.maximized; } }
+                    TitleDragArea { enabled: !root.native-frame; horizontal-stretch: 1; toggle-maximized => { root.maximized = !root.maximized; } }
                     WindowButton { label: "最小化"; glyph: "\u{E921}"; clicked => { root.minimized = true; } }
                     WindowButton { label: root.maximized ? "还原窗口" : "最大化"; glyph: root.maximized ? "\u{E923}" : "\u{E922}"; clicked => { root.maximized = !root.maximized; } }
                     WindowButton { label: "关闭窗口，后台保持连接"; glyph: "\u{E8BB}"; close-button: true; clicked => { root.close-window(); } }
