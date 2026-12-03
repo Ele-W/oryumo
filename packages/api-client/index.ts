@@ -6,7 +6,9 @@ export interface Policy { public_host: string; domain_suffix: string; port_min: 
 export interface Session { user: User; policy: Policy; capabilities: { engine: boolean; device_registration: boolean } }
 export interface AuditEvent { id: number; action: string; resource_id: string; created_at: number }
 export interface Revision { version: number; snapshot: Tunnel; created_at: number }
-export interface Enrollment { enrollment_code: string; expires_in: number }
+// ClientConfig 为可移植的一次性接入文件，证书以内容携带，不能包含服务端路径或长期令牌。
+export interface ClientConfig { format: 'oryumo-client-config'; version: 1; name: string; profile: { server: string; bridge: string; ca: string; insecure_loopback: boolean }; enrollment_code: string; expires_at: number }
+export interface Enrollment { enrollment_code: string; expires_in: number; client_config?: ClientConfig }
 export interface TunnelInput { device_id: string; name: string; protocol: 'tcp' | 'http'; target: string; public_port: number; subdomain: string; enabled: boolean }
 
 // ApiError 保留 HTTP 状态，使页面能分别处理登录失效、版本冲突和普通校验错误。

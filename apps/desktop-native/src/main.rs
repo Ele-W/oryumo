@@ -2,6 +2,7 @@
 
 mod application;
 mod bridge;
+mod colors;
 mod state;
 
 #[cfg(test)]

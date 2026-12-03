@@ -1,4 +1,5 @@
 use crate::bridge::{Bridge, Failure};
+use crate::colors;
 use crate::state::{Action, Appearance, Changes, Profile, Workspace};
 use serde_json::json;
 use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel, Weak};
@@ -128,15 +129,53 @@ fn send(ui: &ConnectWindow, sender: &Sender<Job>, action: Action) {
 
 /// 绑定有限操作，不允许界面提供程序路径、系统命令或任意网络探测目标。
 fn connect_actions(ui: &ConnectWindow, sender: &Sender<Job>) {
+    // 关闭融合标题栏只退出窗口，独立后台的生命周期沿用现有约定。
+    ui.on_close_window(|| {
+        let _ = slint::quit_event_loop();
+    });
+    let window = ui.as_weak();
+    ui.on_preview_appearance(move || {
+        if let Some(ui) = window.upgrade() {
+            preview_theme(&ui, true);
+        }
+    });
+    let window = ui.as_weak();
+    ui.on_pick_color(move |hue, saturation, value| {
+        if let Some(ui) = window.upgrade() {
+            ui.set_color_hue(hue);
+            ui.set_color_saturation(saturation);
+            ui.set_color_value(value);
+            ui.set_color_tint(slint::Color::from_argb_encoded(
+                0xff000000 | colors::hsv_to_rgb(hue, 1.0, 1.0),
+            ));
+            ui.set_accent_input(
+                format!("#{:06x}", colors::hsv_to_rgb(hue, saturation, value)).into(),
+            );
+            ui.set_appearance_dirty(true);
+            // 灰色或黑色仍保留用户正在操作的色相，避免拖动时色相条突然跳回起点。
+            preview_theme(&ui, false);
+        }
+    });
     let window = ui.as_weak();
     let tx = sender.clone();
-    ui.on_select_server(move |index| {
-        if let Some(ui) = window.upgrade()
-            && let Some(row) = ui.get_servers().row_data(index as usize)
-        {
+    // 系统文件选择与接入均在工作线程执行，避免网络等待阻塞界面。
+    ui.on_import_config(move || {
+        if let Some(ui) = window.upgrade() {
+            send(&ui, &tx, Action::Import);
+        }
+    });
+    let window = ui.as_weak();
+    let tx = sender.clone();
+    ui.on_select_server(move |id| {
+        if let Some(ui) = window.upgrade() {
+            // 重选当前服务器保留草稿，正在提交时也不清除已输入的密钥。
+            if ui.get_busy() || ui.get_selected_server() == id {
+                return;
+            }
             ui.set_profile_dirty(false);
             ui.set_device_key("".into());
-            send(&ui, &tx, Action::Select(row.id.to_string()));
+            ui.set_key_visible(false);
+            send(&ui, &tx, Action::Select(id.to_string()));
         }
     });
     let window = ui.as_weak();
@@ -347,6 +386,27 @@ fn work(
     }
 }
 
+/// 外观预览只更新窗口令牌，不写文件也不影响后台连接；保存仍由原有显式动作完成。
+fn preview_theme(ui: &ConnectWindow, sync_palette: bool) {
+    let mode = ui.get_appearance_mode();
+    ui.set_dark(mode == 2 || (mode == 0 && ui.get_system_dark()));
+    ui.invoke_apply_theme();
+    let Some(color) = colors::parse_hex(ui.get_accent_input().as_str()) else {
+        return;
+    };
+    ui.set_accent(slint::Color::from_argb_encoded(0xff000000 | color));
+    ui.set_accent_text(slint::Color::from_argb_encoded(colors::foreground(color)));
+    if sync_palette {
+        let (hue, saturation, value) = colors::rgb_to_hsv(color);
+        ui.set_color_hue(hue);
+        ui.set_color_saturation(saturation);
+        ui.set_color_value(value);
+        ui.set_color_tint(slint::Color::from_argb_encoded(
+            0xff000000 | colors::hsv_to_rgb(hue, 1.0, 1.0),
+        ));
+    }
+}
+
 /// 搜索与筛选完全使用当前服务器的已读取数据，不因为输入文字发出网络请求。
 fn filter_tunnels(ui: &ConnectWindow) {
     let query = ui.get_tunnel_query().trim().to_lowercase();
@@ -402,39 +462,43 @@ fn present(
     ui.set_workspace_error(state.workspace_error.into());
     ui.set_workspace_loaded(state.checked_at > 0);
     ui.set_available_version(state.available_version.into());
-    let mut servers: Vec<_> = state
+    // 侧栏只包含真实服务器，新增草稿用空标识，与后台现有选择约定一致。
+    let servers: Vec<_> = state
         .servers
         .iter()
-        .map(|server| ServerRow {
-            id: server.id.clone().into(),
-            label: format!(
-                "{} · {}",
-                server.name,
-                if server.status.connected {
-                    "在线"
-                } else if server.status.running {
-                    "连接中"
-                } else {
-                    "已暂停"
-                }
-            )
-            .into(),
+        .map(|server| {
+            let status = &server.status;
+            let label = if status.connected {
+                "在线"
+            } else if status.running {
+                "连接中"
+            } else if status.bound {
+                "已暂停"
+            } else {
+                "未接入"
+            };
+            // 默认名称是管理地址。将协议放到状态行，为同主机不同端口留出可辨认的空间。
+            // 用户自定义的名称原样保留，连接动作始终使用服务器标识。
+            let (name, subtitle) = match server.name.split_once("://") {
+                Some((scheme, endpoint)) if server.name == server.profile.server => (
+                    endpoint,
+                    format!("{label} · {}", scheme.to_ascii_uppercase()),
+                ),
+                _ => (server.name.as_str(), label.to_owned()),
+            };
+            ServerRow {
+                id: server.id.clone().into(),
+                name: name.into(),
+                status: subtitle.into(),
+                online: status.connected,
+                running: status.running,
+            }
         })
         .collect();
-    servers.push(ServerRow {
-        id: "".into(),
-        label: "＋ 添加服务器".into(),
-    });
-    let index = servers
-        .iter()
-        .position(|server| server.id.as_str() == state.selected)
-        .unwrap_or(servers.len() - 1);
-    let labels: Vec<_> = servers.iter().map(|server| server.label.clone()).collect();
     if !ui.get_servers().iter().eq(servers.iter().cloned()) {
-        ui.set_server_labels(ModelRc::new(VecModel::from(labels)));
         ui.set_servers(ModelRc::new(VecModel::from(servers)));
     }
-    ui.set_selected_server(index as i32);
+    ui.set_selected_server(state.selected.clone().into());
     ui.set_online_count(
         state
             .servers
@@ -508,34 +572,9 @@ fn present(
         ui.set_accent_input(state.appearance.accent.clone().into());
         ui.set_appearance_dirty(false);
     }
-    ui.set_dark(
-        state.appearance.mode == "dark" || (state.appearance.mode == "system" && state.system_dark),
-    );
-    ui.invoke_apply_theme();
-    let accent = state.appearance.accent.trim_start_matches('#');
-    let color = u32::from_str_radix(accent, 16).unwrap_or(0x6755d8);
-    ui.set_accent(slint::Color::from_argb_encoded(0xff000000 | color));
-    // 任意自定义主题色都选择可读的黑白前景，避免浅色按钮出现白字不可见。
-    let luminance = [
-        ((color >> 16) & 255) as f64 / 255.0,
-        ((color >> 8) & 255) as f64 / 255.0,
-        (color & 255) as f64 / 255.0,
-    ]
-    .map(|channel| {
-        if channel <= 0.04045 {
-            channel / 12.92
-        } else {
-            ((channel + 0.055) / 1.055).powf(2.4)
-        }
-    });
-    let luminance = luminance[0] * 0.2126 + luminance[1] * 0.7152 + luminance[2] * 0.0722;
-    ui.set_accent_text(slint::Color::from_argb_encoded(
-        if 1.05 / (luminance + 0.05) >= 4.5 {
-            0xffffffff
-        } else {
-            0xff111111
-        },
-    ));
+    ui.set_system_dark(state.system_dark);
+    // 未保存的色盘和明暗草稿在轮询时继续预览，只有保存成功才由持久化值重新同步。
+    preview_theme(ui, !ui.get_appearance_dirty());
     if !ui.get_startup_dirty() || changes.is_some_and(|value| value.startup_saved) {
         ui.set_startup_enabled(state.startup.enabled);
         ui.set_startup_mode(if state.startup.mode == "window" { 1 } else { 0 });
@@ -591,10 +630,13 @@ fn present(
         Ok(changes) => {
             if interactive {
                 ui.set_feedback(changes.notice.into());
-                ui.set_failed(false);
+                ui.set_failed(changes.failed);
             }
             if changes.clear_key {
                 ui.set_device_key("".into());
+            }
+            if changes.booted && ui.get_bound() {
+                ui.set_page(1);
             }
             if changes.booted
                 && state.version == env!("CARGO_PKG_VERSION")

@@ -231,6 +231,9 @@
                     "expires_in": {
                       "type": "integer",
                       "const": 600
+                    },
+                    "client_config": {
+                      "$ref": "#/components/schemas/ClientConfig"
                     }
                   },
                   "required": [
@@ -1056,6 +1059,9 @@
           "expires_in": {
             "type": "integer",
             "const": 600
+          },
+          "client_config": {
+            "$ref": "#/components/schemas/ClientConfig"
           }
         },
         "required": [
@@ -1233,6 +1239,68 @@
           "user",
           "policy",
           "capabilities"
+        ]
+      },
+      "ClientConnectionProfile": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "可移植公开连接参数，CA 为公开 PEM 内容",
+        "properties": {
+          "server": {
+            "type": "string"
+          },
+          "bridge": {
+            "type": "string"
+          },
+          "ca": {
+            "type": "string"
+          },
+          "insecure_loopback": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "server",
+          "bridge",
+          "ca",
+          "insecure_loopback"
+        ]
+      },
+      "ClientConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "一次性客户端接入文件，不含账户密码与长期设备令牌",
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "oryumo-client-config"
+          },
+          "version": {
+            "type": "integer",
+            "const": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ClientConnectionProfile"
+          },
+          "enrollment_code": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "expires_at": {
+            "type": "integer",
+            "description": "登记码失效的 Unix 秒"
+          }
+        },
+        "required": [
+          "format",
+          "version",
+          "name",
+          "profile",
+          "enrollment_code",
+          "expires_at"
         ]
       }
     },

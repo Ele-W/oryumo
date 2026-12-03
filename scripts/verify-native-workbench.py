@@ -159,7 +159,23 @@ def main():
             servers.append({"request": request, "device": device, "profile": {"server": origin, "bridge": f"127.0.0.1:{channel}", "ca": "", "insecure_loopback": True}, "public_port": public_port, "http_port": http_port})
 
         bridge = Bridge(agent, state, output / "bridge.log")
-        records = [bridge.call("connect_server", name=f"验证服务器 {index + 1}", profile=value["profile"], key=value["device"]["enrollment_code"]) for index, value in enumerate(servers)]
+        records = []
+        for index, value in enumerate(servers):
+            # 使用服务端实际生成的文件接入，覆盖原生窗口调用的同一个导入操作。
+            config = value["device"]["client_config"]
+            assert config["profile"] == value["profile"], "服务端导出的公开连接参数不正确"
+            filename = output / f"接入配置-{index + 1}.oryumo.json"
+            filename.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+            record = bridge.call("import_config", argument=str(filename))
+            assert not record.get("error"), "导入配置未完成接入"
+            assert "enrollment_code" not in json.dumps(record), "导入结果泄漏一次性凭据"
+            records.append(record)
+        checks.append("服务端导出配置文件，客户端直接导入两台服务器并完成真实登记")
+        try:
+            bridge.call("import_config", argument=str(output / "接入配置-1.oryumo.json"))
+            raise AssertionError("重复导入覆盖了已接入的设备")
+        except RuntimeError:
+            pass
         wait("两个真实 Agent 同时在线", lambda: sum(item["status"]["connected"] for item in bridge.call("servers")) == 2)
         checks.append("两个独立服务器和真实 Agent 同时在线")
         for index, value in enumerate(servers):

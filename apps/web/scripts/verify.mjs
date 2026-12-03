@@ -89,6 +89,17 @@ try {
   await page.getByRole('heading', { name: '设备登记码', exact: true }).waitFor()
   const code = await page.getByRole('textbox', { name: '一次性登记码', exact: true }).inputValue()
   assert.equal(code.length, 64)
+  // 验证真实下载文件中的端口、密钥和证书字段，下载不应提前兑换登记码。
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('button', { name: '导出客户端配置', exact: true }).click()
+  const download = await downloading
+  assert.ok(download.suggestedFilename().endsWith('.oryumo.json'))
+  const exported = JSON.parse(await readFile(await download.path(), 'utf8'))
+  assert.equal(exported.format, 'oryumo-client-config')
+  assert.equal(exported.enrollment_code, code)
+  assert.deepEqual(exported.profile, { server: origin, bridge: `127.0.0.1:${agentPort}`, ca: '', insecure_loopback: true })
+  assert.ok(exported.expires_at > Date.now() / 1000)
+  checks.push('服务端页面实际导出可移植客户端配置，包含正确地址与一次性登记码')
   await page.getByRole('button', { name: '关闭设备登记' }).click()
   checks.push('创建设备并签发一次性登记码')
 

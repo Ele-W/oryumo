@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/Ele-W/oryumo/v2/internal/clientconfig"
 	"github.com/Ele-W/oryumo/v2/internal/domain"
 )
 
@@ -36,7 +37,9 @@ func (s *Server) createDevice(w http.ResponseWriter, r *http.Request, u domain.U
 		s.fail(w, err)
 		return
 	}
-	s.json(w, 201, map[string]any{"device": d, "enrollment_code": code, "expires_in": 600})
+	response := s.enrollmentResponse(code)
+	response["device"] = d
+	s.json(w, 201, response)
 }
 
 // renewEnrollment 为未完成登记的设备重新签发短时码。
@@ -46,7 +49,16 @@ func (s *Server) renewEnrollment(w http.ResponseWriter, r *http.Request, u domai
 		s.fail(w, err)
 		return
 	}
-	s.json(w, 200, map[string]any{"enrollment_code": code, "expires_in": 600})
+	s.json(w, 200, s.enrollmentResponse(code))
+}
+
+// enrollmentResponse 仅在签发时返回可下载文件，列表与日志不保留一次性接入密钥。
+func (s *Server) enrollmentResponse(code string) map[string]any {
+	response := map[string]any{"enrollment_code": code, "expires_in": 600}
+	if s.config.ClientProfile != nil {
+		response["client_config"] = clientconfig.New(*s.config.ClientProfile, code)
+	}
+	return response
 }
 
 // revokeDevice 撤销凭据并保存隧道停用版本，事务失败时不返回成功。

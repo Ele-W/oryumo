@@ -203,6 +203,8 @@ pub enum Action {
     Refresh,
     Select(String),
     Save(Profile),
+    // 导入仅传递原生选择动作，文件内容和登记码不进入窗口状态。
+    Import,
     Connect {
         profile: Profile,
         key: String,
@@ -231,6 +233,8 @@ pub enum Action {
 #[derive(Default)]
 pub struct Changes {
     pub notice: String,
+    // 部分成功的导入保留已保存参数，同时把接入失败显示为错误反馈。
+    pub failed: bool,
     pub clear_key: bool,
     pub quit: bool,
     pub booted: bool,
@@ -303,6 +307,27 @@ impl Workspace {
                 }
                 changes.clear_key = self.local.bound;
                 changes.notice = "设备身份已保存，后台正在连接".into();
+            }
+            Action::Import => {
+                let server: Option<Server> = bridge.call(json!({"operation":"import_config"}))?;
+                // 取消系统选择器视为无操作，保留用户原来的选择和草稿。
+                if let Some(server) = server {
+                    self.selected = server.id.clone();
+                    self.profile = server.profile;
+                    self.report = None;
+                    self.refresh(bridge)?;
+                    changes.profile_saved = true;
+                    changes.clear_key = true;
+                    changes.failed = !server.error.is_empty();
+                    changes.notice = if server.error.is_empty() {
+                        "配置已导入，设备身份已保存，后台正在连接".into()
+                    } else {
+                        format!(
+                            "配置已导入，接入未完成：{}。排除故障后可重新导入此文件",
+                            server.error
+                        )
+                    };
+                }
             }
             Action::Server(operation) => {
                 let server: Server = bridge.call(json!({"operation":"server_action","server_id":self.selected,"argument":operation}))?;

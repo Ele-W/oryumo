@@ -139,6 +139,17 @@ func dispatchBridge(app *App, updater *updateSession, req bridgeRequest) (any, e
 		return nil, app.OpenTunnelAs(req.ServerID, req.Argument, req.Kind, req.SSHUser)
 	case "servers":
 		return app.ListServers()
+	case "import_config":
+		// 空路径由原生选择器获取，取消返回空值；测试可传入隔离的配置文件路径。
+		filename := req.Argument
+		if filename == "" {
+			var err error
+			filename, err = selectClientConfig()
+			if err != nil || filename == "" {
+				return nil, err
+			}
+		}
+		return app.ImportClientConfig(filename)
 	case "save_profile":
 		if req.ServerID != "" {
 			return app.SaveServerProfile(req.ServerID, req.Profile)

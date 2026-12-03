@@ -47,6 +47,8 @@ func run() error {
 	agentListen := flag.String("agent-listen", "127.0.0.1:8025", "V2 Agent 反向通道监听")
 	agentCert := flag.String("agent-cert", "", "Agent 通道 TLS 证书，非回环必填")
 	agentKey := flag.String("agent-key", "", "Agent 通道 TLS 私钥")
+	agentPublic := flag.String("agent-public-address", "", "导出配置中的 Agent 主机:端口，默认使用管理入口主机与通道监听端口")
+	clientCA := flag.String("client-ca", "", "导出配置随附的公开 CA PEM 文件；自签名通道证书自动随附")
 	webCert := flag.String("web-cert", "", "独立 HTTPS 管理证书，留空时可使用反向代理")
 	webKey := flag.String("web-key", "", "独立 HTTPS 管理私钥")
 	webHTTPListen := flag.String("web-http-listen", "", "可选 HTTP 管理入口监听")
@@ -116,7 +118,11 @@ func run() error {
 	if _, err = os.Stat(*webDir + "/index.html"); err != nil {
 		log.Printf("尚未找到 Web 构建结果，请先在 apps/web 执行 npm ci 和 npm run build")
 	}
-	handler, err := api.New(service, api.Config{Origin: *origin, SecureCookie: strings.HasPrefix(*origin, "https://"), WebDir: *webDir})
+	clientProfile, err := exportedClientProfile(*origin, *agentPublic, backend.AgentAddress(), *clientCA, transportTLS, managementTLS)
+	if err != nil {
+		return err
+	}
+	handler, err := api.New(service, api.Config{Origin: *origin, SecureCookie: strings.HasPrefix(*origin, "https://"), WebDir: *webDir, ClientProfile: &clientProfile})
 	if err != nil {
 		return err
 	}
@@ -127,7 +133,7 @@ func run() error {
 	defer managementListener.Close()
 	server := &http.Server{Addr: *listen, Handler: handler, TLSConfig: managementTLS, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
 	defer server.Close()
-	plainServer, plainListener, err := plainManagement(service, *webHTTPListen, *webHTTPOrigin, *webDir)
+	plainServer, plainListener, err := plainManagement(service, *webHTTPListen, *webHTTPOrigin, *webDir, clientProfile)
 	if err != nil {
 		return err
 	}

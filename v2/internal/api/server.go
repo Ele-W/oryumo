@@ -17,6 +17,7 @@ import (
 
 	"github.com/Ele-W/oryumo/v2/internal/application"
 	"github.com/Ele-W/oryumo/v2/internal/auth"
+	"github.com/Ele-W/oryumo/v2/internal/desktopnet"
 	"github.com/Ele-W/oryumo/v2/internal/domain"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -26,6 +27,8 @@ type Config struct {
 	Origin       string
 	SecureCookie bool
 	WebDir       string
+	// ClientProfile 由部署入口提供公开通道与证书，管理地址始终绑定当前可信来源。
+	ClientProfile *desktopnet.Profile
 }
 
 // Server 持有有界登录限速器；不保存任何原始密码或设备凭据。
@@ -44,7 +47,7 @@ type attempt struct {
 	until time.Time
 }
 
-// New 只注册已经实现的接口；尚未支持的日志、导出和 SSE 不提供虚假成功响应。
+// New 只注册已经实现的接口；接入配置随创建设备和重新签发登记码响应提供。
 func New(service *application.Service, cfg Config) (*Server, error) {
 	u, err := url.Parse(cfg.Origin)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
@@ -55,6 +58,19 @@ func New(service *application.Service, cfg Config) (*Server, error) {
 	}
 	if u.Scheme == "https" && !cfg.SecureCookie {
 		return nil, errors.New("HTTPS 来源必须启用 Secure Cookie")
+	}
+	if cfg.ClientProfile != nil {
+		// 复制管理员参数，防止双管理入口共用指针时互相覆盖来源。
+		profile := *cfg.ClientProfile
+		profile.Server = cfg.Origin
+		profile, err = desktopnet.Normalize(profile)
+		if err != nil {
+			return nil, err
+		}
+		if _, err = desktopnet.TLSConfig(profile); err != nil {
+			return nil, err
+		}
+		cfg.ClientProfile = &profile
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte("仅用于未知账户的等成本密码校验"), bcrypt.DefaultCost)
 	if err != nil {
