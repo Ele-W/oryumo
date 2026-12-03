@@ -226,6 +226,21 @@ mod native {
 #[cfg(windows)]
 pub use native::attach;
 
+/// 保留 AppKit 窗口按钮，将工具栏和侧栏延伸进标题栏。
+#[cfg(target_os = "macos")]
+pub fn configure() -> Result<(), slint::PlatformError> {
+    use slint::winit_030::winit::platform::macos::WindowAttributesExtMacOS;
+
+    slint::BackendSelector::new()
+        .with_winit_window_attributes_hook(|attributes| {
+            attributes
+                .with_title_hidden(true)
+                .with_titlebar_transparent(true)
+                .with_fullsize_content_view(true)
+        })
+        .select()
+}
+
 /// macOS 原生标题栏与窗口内的外观预览使用同一个主题。
 #[cfg(target_os = "macos")]
 pub fn attach(ui: &crate::application::ConnectWindow) {
@@ -243,6 +258,83 @@ pub fn attach(ui: &crate::application::ConnectWindow) {
             ui.window()
                 .with_winit_window(|native| native.set_theme(theme));
         }
+    });
+    attach_sidebar_material(ui);
+}
+
+/// 将原生侧栏材质置于渲染视图下方，让 AppKit 管理窗口焦点、明暗和辅助显示设置。
+#[cfg(target_os = "macos")]
+fn attach_sidebar_material(ui: &crate::application::ConnectWindow) {
+    use objc2::rc::Retained;
+    use objc2::{MainThreadMarker, MainThreadOnly};
+    use objc2_app_kit::{
+        NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
+        NSVisualEffectView, NSWindowOrderingMode, NSWorkspace,
+    };
+    use slint::ComponentHandle;
+    use slint::winit_030::{
+        EventResult, WinitWindowAccessor,
+        winit::{
+            event::WindowEvent,
+            raw_window_handle::{HasWindowHandle, RawWindowHandle},
+        },
+    };
+
+    let window = ui.window();
+    let ui = ui.as_weak();
+    let mut material: Option<Retained<NSVisualEffectView>> = None;
+    let mut configured = false;
+    window.on_winit_window_event(move |slint_window, event| {
+        if configured && !matches!(event, WindowEvent::Resized(_) | WindowEvent::Focused(_)) {
+            return EventResult::Propagate;
+        }
+        let Some(ui) = ui.upgrade() else {
+            return EventResult::Propagate;
+        };
+        let applied = slint_window
+            .with_winit_window(|native| {
+                let main = MainThreadMarker::new()?;
+                if NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency() {
+                    if let Some(view) = material.take() {
+                        view.removeFromSuperview();
+                    }
+                    return Some(false);
+                }
+                let handle = native.window_handle().ok()?;
+                let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
+                    return None;
+                };
+                // AppKit 窗口句柄由 Winit 持有，且这里只在主线程同步借用其 NSView。
+                let content = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+                // AppKit 在调整窗口样式时可能更换容器，每次同步以当前父视图为准。
+                let parent = unsafe { content.superview() }?;
+                let mut frame = content.frame();
+                frame.size.width = f64::from(ui.get_sidebar_width());
+                let view = material.get_or_insert_with(|| {
+                    let view =
+                        NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(main), frame);
+                    view.setMaterial(NSVisualEffectMaterial::Sidebar);
+                    view.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
+                    view.setState(NSVisualEffectState::FollowsWindowActiveState);
+                    view
+                });
+                view.setFrame(frame);
+                if unsafe { view.superview() }.as_deref() != Some(&*parent) {
+                    parent.addSubview_positioned_relativeTo(
+                        view,
+                        NSWindowOrderingMode::Below,
+                        Some(content),
+                    );
+                }
+                Some(true)
+            })
+            .flatten();
+        configured = applied.is_some();
+        let applied = applied.unwrap_or(false);
+        if ui.get_mac_sidebar_material() != applied {
+            ui.set_mac_sidebar_material(applied);
+        }
+        EventResult::Propagate
     });
 }
 

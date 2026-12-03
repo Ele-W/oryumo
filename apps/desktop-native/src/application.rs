@@ -50,6 +50,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     if !startup.is_empty() && startup != "window" {
         return Err("自启模式无效".into());
     }
+    #[cfg(target_os = "macos")]
+    crate::window_frame::configure()?;
     let ui = ConnectWindow::new()?;
     ui.set_mac_workspace(cfg!(target_os = "macos"));
     preview_theme(&ui, true);
@@ -409,7 +411,7 @@ fn preview_theme(ui: &ConnectWindow, sync_palette: bool) {
     ui.set_dark(mode == 2 || (mode == 0 && ui.get_system_dark()));
     ui.invoke_apply_theme();
     let accent = ui.get_accent_input();
-    let default = if ui.get_dark() { "#8dc5ec" } else { "#256b9e" };
+    let default = if ui.get_dark() { "#82aefa" } else { "#2863c6" };
     let value = if ui.get_mac_workspace() && accent.trim().is_empty() {
         default
     } else {

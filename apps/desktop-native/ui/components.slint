@@ -7,14 +7,14 @@ export global Theme {
     in-out property <color> accent: #6755d8;
     in-out property <color> accent-ink: #6755d8;
     in-out property <color> accent-text: #ffffff;
-    out property <color> background: mac-workspace ? (dark ? #142132 : #f3f8fc) : (dark ? #1b1921 : #fbf9f8);
-    out property <color> sidebar: mac-workspace ? (dark ? #18293b : #e9f3f9) : (dark ? #201d26 : #f7f4f5);
-    out property <color> toolbar: mac-workspace ? (dark ? #1a2b40 : #edf5fb) : background;
-    out property <color> panel: mac-workspace ? (dark ? #1c2d42 : #ffffff) : (dark ? #27242d : #fffefd);
-    out property <color> hover: mac-workspace ? (dark ? #263b51 : #deeef6) : (dark ? #332f3b : #efebef);
-    out property <color> text: mac-workspace ? (dark ? #edf6fc : #182d45) : (dark ? #f5f1f6 : #27232b);
-    out property <color> muted: mac-workspace ? (dark ? #acbfd1 : #516981) : (dark ? #bcb5c2 : #665e6b);
-    out property <color> line: mac-workspace ? (dark ? #324961 : #d2e2ec) : (dark ? #403b48 : #e3dfe4);
+    out property <color> background: mac-workspace ? (dark ? #202124 : #fafafb) : (dark ? #1b1921 : #fbf9f8);
+    out property <color> sidebar: mac-workspace ? (dark ? #292a2e : #efeff2) : (dark ? #201d26 : #f7f4f5);
+    out property <color> panel: mac-workspace ? (dark ? #292a2e : #ffffff) : (dark ? #27242d : #fffefd);
+    out property <color> field: dark ? #222328 : #f6f6f8;
+    out property <color> hover: mac-workspace ? (dark ? #393b42 : #e5e6eb) : (dark ? #332f3b : #efebef);
+    out property <color> text: mac-workspace ? (dark ? #f2f2f4 : #222328) : (dark ? #f5f1f6 : #27232b);
+    out property <color> muted: mac-workspace ? (dark ? #b0b1b9 : #666975) : (dark ? #bcb5c2 : #665e6b);
+    out property <color> line: mac-workspace ? (dark ? #3c3d44 : #e4e4e9) : (dark ? #403b48 : #e3dfe4);
     out property <color> success: dark ? #76d9b2 : #167650;
     out property <color> warning: dark ? #efbc78 : #99611f;
     out property <color> danger: dark ? #f58e97 : #bc394c;
@@ -31,21 +31,22 @@ export component Icon inherits Rectangle {
 }
 export component Caption inherits Text { color: Theme.muted; font-size: 12px; overflow: elide; }
 export component Title inherits Text { color: Theme.text; font-size: 22px; font-weight: 650; overflow: elide; }
-export component Panel inherits Rectangle { background: Theme.panel; border-color: Theme.line; border-width: 1px; border-radius: Theme.mac-workspace ? 14px : 13px; }
+export component Panel inherits Rectangle { background: Theme.panel; border-color: Theme.line; border-width: 1px; border-radius: Theme.mac-workspace ? 11px : 13px; }
 
 // 基础按钮统一悬停、按下、键盘焦点和禁用反馈，避免系统控件与品牌按钮色彩冲突。
 export component Button inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
     in property <bool> accented: false;
+    in property <bool> borderless: false;
     in property <image> glyph;
     callback clicked();
-    min-height: 34px;
-    min-width: label.preferred-width + (glyph.width == 0 ? 28px : 54px);
+    min-height: Theme.mac-workspace ? 30px : 34px;
+    min-width: label.preferred-width + (Theme.mac-workspace ? (glyph.width == 0 ? 22px : 42px) : (glyph.width == 0 ? 28px : 54px));
     opacity: enabled ? 1 : 0.45;
-    background: root.accented ? (pointer.pressed ? Theme.accent.darker(0.15) : pointer.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : pointer.has-hover ? Theme.hover : Theme.panel;
-    border-radius: Theme.mac-workspace ? 9px : 8px;
-    border-width: 1px;
+    background: root.accented ? (pointer.pressed ? Theme.accent.darker(0.15) : pointer.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : pointer.has-hover ? Theme.hover : root.borderless ? transparent : Theme.panel;
+    border-radius: Theme.mac-workspace ? 7px : 8px;
+    border-width: root.borderless && !focus.has-focus ? 0px : 1px;
     border-color: focus.has-focus ? Theme.accent-ink : root.accented ? Theme.accent-ink.with-alpha(0.45) : Theme.line;
     accessible-role: button;
     accessible-label: text;
@@ -53,9 +54,14 @@ export component Button inherits Rectangle {
     accessible-action-default => { if root.enabled { root.clicked(); } }
     forward-focus: focus;
     HorizontalLayout {
-        padding-left: 12px; padding-right: 12px; spacing: 8px; alignment: center;
-        if root.glyph.width > 0: Icon { glyph: root.glyph; tone: root.accented ? Theme.accent-text : Theme.muted; }
-        label := Text { text: root.text; color: root.accented ? Theme.accent-text : Theme.text; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+        padding-left: Theme.mac-workspace ? 9px : 12px;
+        padding-right: self.padding-left; spacing: Theme.mac-workspace ? 5px : 8px; alignment: center;
+        if root.glyph.width > 0: Icon { glyph: root.glyph; tone: root.accented ? Theme.accent-text : Theme.muted; width: Theme.mac-workspace ? 15px : 22px; icon-size: Theme.mac-workspace ? 14px : 16px; }
+        label := Text {
+            text: root.text;
+            color: root.accented ? Theme.accent-text : root.borderless ? Theme.muted : Theme.text;
+            font-size: 13px; horizontal-alignment: center; vertical-alignment: center;
+        }
     }
     focus := FocusScope { enabled: root.enabled; key-pressed(event) => { if event.text == " " || event.text == "\n" { root.clicked(); return accept; } return reject; } }
     pointer := TouchArea { enabled: root.enabled; clicked => { focus.focus(); root.clicked(); } }
@@ -74,12 +80,12 @@ export component NavItem inherits Rectangle {
     in property <bool> header-tab: false;
     in property <bool> tab: header-tab;
     callback clicked();
-    height: root.subtitle.is-empty ? 40px : 54px;
-    min-width: tab ? label.preferred-width + 34px : 0px;
+    height: Theme.mac-workspace ? (root.subtitle.is-empty ? 34px : 44px) : (root.subtitle.is-empty ? 40px : 54px);
+    min-width: tab ? label.preferred-width + (Theme.mac-workspace ? 24px : 34px) : 0px;
     border-radius: Theme.mac-workspace ? 8px : 9px;
     opacity: enabled ? 1 : 0.5;
     background: selected && (!header-tab || Theme.mac-workspace)
-        ? Theme.accent.with-alpha(Theme.mac-workspace ? (Theme.dark ? 0.23 : 0.12) : 0.15)
+        ? Theme.accent.with-alpha(Theme.mac-workspace ? (Theme.dark ? 0.19 : 0.10) : 0.15)
         : pointer.has-hover ? Theme.hover : transparent;
     border-width: focus.has-focus ? 1px : 0px;
     border-color: Theme.accent;
@@ -89,19 +95,25 @@ export component NavItem inherits Rectangle {
     accessible-action-default => { if root.enabled { root.clicked(); } }
     forward-focus: focus;
     HorizontalLayout {
-        padding-left: 12px; padding-right: 12px; spacing: 9px;
+        padding-left: Theme.mac-workspace ? 8px : 12px;
+        padding-right: self.padding-left; spacing: Theme.mac-workspace ? 7px : 9px;
         if !root.subtitle.is-empty: Rectangle {
             width: 8px;
-            Rectangle { y: (parent.height - self.height) / 2; width: 8px; height: 8px; border-radius: 4px; background: root.dot-color; }
+            Rectangle { y: (parent.height - self.height) / 2; width: Theme.mac-workspace ? 6px : 8px; height: self.width; border-radius: self.width / 2; background: root.dot-color; }
         }
-        if root.glyph.width > 0: Icon { glyph: root.glyph; }
+        if root.glyph.width > 0: Icon {
+            glyph: root.glyph;
+            width: Theme.mac-workspace ? 19px : 22px;
+            icon-size: Theme.mac-workspace ? 15px : 16px;
+            tone: Theme.mac-workspace && root.selected ? Theme.accent-ink : Theme.muted;
+        }
         VerticalLayout {
             alignment: center; spacing: 2px;
             label := Text {
                 text: root.text;
                 color: Theme.mac-workspace && root.selected ? Theme.accent-ink : Theme.text;
                 font-size: Theme.mac-workspace ? 13px : root.tab ? 15px : 14px;
-                font-weight: root.selected ? 650 : 500; overflow: elide;
+                font-weight: root.selected ? (Theme.mac-workspace ? 600 : 650) : (Theme.mac-workspace ? 400 : 500); overflow: elide;
                 horizontal-alignment: root.tab ? center : left;
             }
             if !root.subtitle.is-empty: Caption { text: root.subtitle; font-size: 11px; }
@@ -135,10 +147,11 @@ export component SectionHeading inherits HorizontalLayout {
     in property <string> heading;
     in property <string> description;
     spacing: Theme.mac-workspace ? 11px : 14px;
-    IconTile { glyph: root.glyph; }
+    if Theme.mac-workspace: Icon { glyph: root.glyph; tone: Theme.muted; }
+    if !Theme.mac-workspace: IconTile { glyph: root.glyph; }
     VerticalLayout {
         alignment: center; spacing: 3px; horizontal-stretch: 1;
-        Title { text: root.heading; font-size: 18px; }
+        Title { text: root.heading; font-size: Theme.mac-workspace ? 15px : 18px; }
         if !root.description.is-empty: Text { text: root.description; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
     }
 }
@@ -156,20 +169,27 @@ export component StatusPill inherits Rectangle {
 export component WindowButton inherits Rectangle {
     in property <image> glyph;
     in property <string> label;
+    in property <bool> enabled: true;
     in property <bool> close-button;
     // 顶栏工具图标可单独指定颜色和尺寸，深色主题给黑色更新图标保留浅色底。
     in property <color> ink: Theme.text;
     in property <length> glyph-size: 14px;
     in property <bool> light-backing;
+    in property <bool> indicator;
     callback clicked();
     width: 46px; height: 48px;
+    opacity: enabled ? 1 : 0.45;
     background: pointer.has-hover ? (close-button ? #c42b1c : Theme.hover) : transparent;
-    accessible-role: button; accessible-label: label; accessible-action-default => { root.clicked(); }
+    border-radius: Theme.mac-workspace ? 7px : 0px;
+    border-width: Theme.mac-workspace && focus.has-focus ? 1px : 0px;
+    border-color: Theme.accent-ink;
+    accessible-role: button; accessible-label: label; accessible-enabled: enabled; accessible-action-default => { if root.enabled { root.clicked(); } }
     forward-focus: focus;
     if root.light-backing: Rectangle { width: 24px; height: 24px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; border-radius: 7px; background: #e8e5eb; }
     Icon { glyph: root.glyph; width: parent.width; height: parent.height; icon-size: root.glyph-size; tone: pointer.has-hover && root.close-button ? white : root.ink; }
-    focus := FocusScope { key-pressed(event) => { if event.text == " " || event.text == "\n" { root.clicked(); return accept; } return reject; } }
-    pointer := TouchArea { clicked => { focus.focus(); root.clicked(); } }
+    if root.indicator: Rectangle { width: 6px; height: 6px; x: parent.width - 9px; y: 4px; border-radius: 3px; background: Theme.danger; }
+    focus := FocusScope { enabled: root.enabled; key-pressed(event) => { if event.text == " " || event.text == "\n" { root.clicked(); return accept; } return reject; } }
+    pointer := TouchArea { enabled: root.enabled; clicked => { focus.focus(); root.clicked(); } }
 }
 
 // 二维色盘负责饱和度、明度，色相条负责色相；数值转换和保存由 Rust 统一处理。

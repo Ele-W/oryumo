@@ -15,6 +15,38 @@ component TitleDragArea inherits WindowMoveArea {
     TouchArea { double-clicked => { root.toggle-maximized(); } }
 }
 
+component ConnectionAddressField inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> editable;
+    in-out property <string> value;
+    callback edited();
+    spacing: 12px;
+    Text { text: root.label; width: 96px; color: Theme.text; font-size: 13px; vertical-alignment: center; }
+    Rectangle {
+        min-height: 28px; min-width: 160px; horizontal-stretch: 1; clip: true;
+        background: Theme.field; border-radius: 6px; border-width: 1px;
+        border-color: field.has-focus ? Theme.accent-ink : Theme.line;
+        opacity: root.editable ? 1 : 0.72;
+        if root.value.is-empty && !field.has-focus: Caption {
+            text: root.hint; x: 9px; width: parent.width - 18px; height: parent.height;
+            font-size: 13px; vertical-alignment: center;
+        }
+        field := TextInput {
+            x: 9px; width: parent.width - 18px; height: parent.height;
+            text <=> root.value; color: Theme.text; single-line: true;
+            vertical-alignment: center; read-only: !root.editable;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: Theme.accent-text;
+            accessible-role: text-input; accessible-label: root.label;
+            accessible-value: root.value; accessible-placeholder-text: root.hint; accessible-read-only: !root.editable;
+            accessible-action-set-value(value) => { if root.editable { root.value = value; root.edited(); } }
+            accessible-action-set-selection-offsets(anchor, focus) => { self.set-selection-offsets(anchor, focus); }
+            edited => { root.edited(); }
+        }
+    }
+}
+
 // 添加页和偏好设置共用这一份地址表单，编辑内容保留在当前草稿中。
 component ConnectionFields inherits VerticalLayout {
     in-out property <string> server;
@@ -22,32 +54,44 @@ component ConnectionFields inherits VerticalLayout {
     in-out property <string> ca;
     in-out property <bool> insecure-loopback;
     in property <bool> editable;
+    private property <bool> advanced-open: !root.ca.is-empty || root.insecure-loopback;
     callback edited();
-    spacing: 7px;
-    Caption { text: "服务器地址"; }
-    LineEdit { text <=> root.server; accessible-label: "服务器地址"; placeholder-text: "https://example.com"; enabled: root.editable; edited => { root.edited(); } }
-    Caption { text: "Agent 通道"; }
-    LineEdit { text <=> root.bridge; accessible-label: "Agent 通道"; placeholder-text: "example.com:8025"; enabled: root.editable; edited => { root.edited(); } }
-    Caption { text: "私有 CA 证书（可选）"; }
-    TextEdit { text <=> root.ca; accessible-label: "私有 CA 证书"; height: 64px; enabled: root.editable; edited => { root.edited(); } }
-    CheckBox { text: "本机回环开发模式"; checked <=> root.insecure-loopback; enabled: root.editable; toggled => { root.edited(); } }
+    spacing: Theme.mac-workspace ? 10px : 7px;
+    if Theme.mac-workspace: ConnectionAddressField { label: "服务器地址"; hint: "https://example.com"; value <=> root.server; editable: root.editable; edited => { root.edited(); } }
+    if Theme.mac-workspace: ConnectionAddressField { label: "Agent 通道"; hint: "example.com:8025"; value <=> root.bridge; editable: root.editable; edited => { root.edited(); } }
+    if !Theme.mac-workspace: Caption { text: "服务器地址"; }
+    if !Theme.mac-workspace: LineEdit { text <=> root.server; accessible-label: "服务器地址"; placeholder-text: "https://example.com"; enabled: root.editable; edited => { root.edited(); } }
+    if !Theme.mac-workspace: Caption { text: "Agent 通道"; }
+    if !Theme.mac-workspace: LineEdit { text <=> root.bridge; accessible-label: "Agent 通道"; placeholder-text: "example.com:8025"; enabled: root.editable; edited => { root.edited(); } }
+    if Theme.mac-workspace: HorizontalLayout {
+        alignment: start;
+        Button { text: root.advanced-open ? "隐藏高级选项" : "显示高级选项…"; borderless: true; clicked => { root.advanced-open = !root.advanced-open; } }
+    }
+    if !Theme.mac-workspace || root.advanced-open: Caption { text: "私有 CA 证书（可选）"; }
+    if !Theme.mac-workspace || root.advanced-open: TextEdit { text <=> root.ca; accessible-label: "私有 CA 证书"; height: 64px; enabled: root.editable; edited => { root.edited(); } }
+    if !Theme.mac-workspace || root.advanced-open: CheckBox { text: "本机回环开发模式"; checked <=> root.insecure-loopback; enabled: root.editable; toggled => { root.edited(); } }
 }
 
 export component ConnectWindow inherits Window {
     title: "Oryumo Connect";
     icon: @image-url("../../../packages/branding/assets/oryumo-mark.png");
-    // Mac uses the system title bar; the other platforms keep their existing window frame.
+    // macOS 的系统窗口按钮覆盖在融合标题栏上，其他平台继续使用自绘窗口框。
     in-out property <bool> mac-workspace <=> Theme.mac-workspace;
     no-frame: !root.mac-workspace; resize-border-width: 5px;
-    preferred-width: 1160px; preferred-height: 800px; min-width: 960px; min-height: 640px;
-    // 三端全部文字优先使用系统安装的简体苹方，缺字或无此字体时由文本引擎回退。
+    preferred-width: root.mac-workspace ? 1060px : 1160px;
+    preferred-height: root.mac-workspace ? 720px : 800px;
+    min-width: root.mac-workspace ? 860px : 960px;
+    min-height: root.mac-workspace ? 580px : 640px;
     // 窗口底层留透明，外框统一裁切标题栏、侧栏和正文，最大化时铺满可用工作区。
     background: transparent; default-font-family: "PingFang SC"; default-font-size: 13px;
     private property <length> frame-radius: root.mac-workspace || root.maximized ? 0px : 14px;
     // 品牌区和服务器侧栏共用宽度，使两列从窗口顶边一直对齐到底部。
     in-out property <bool> native-frame;
+    in property <bool> mac-sidebar-material;
     in-out property <color> accent-ink <=> Theme.accent-ink;
-    private property <length> sidebar-width: root.mac-workspace ? 215px : 228px;
+    out property <length> sidebar-width: root.mac-workspace ? 204px : 228px;
+    private property <bool> adding-server: root.page == 0 && root.selected-server.is-empty;
+    private property <string> page-title: root.page == 0 ? (root.adding-server ? "添加服务器" : "连接概览") : root.page == 1 ? "隧道工作台" : root.page == 2 ? "连接诊断" : root.page == 3 ? "连接日志" : "偏好设置";
     in-out property <int> settings-tab;
     in-out property <float> color-hue;
     in-out property <float> color-saturation;
@@ -135,6 +179,11 @@ export component ConnectWindow inherits Window {
     changed appearance-mode => { if root.mac-workspace { root.native-appearance-changed(); } }
     callback apply-theme();
     apply-theme => { root.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+    function show-updates() {
+        root.settings-tab = 3;
+        root.page = 4;
+        if root.available-version.is-empty && !root.busy { root.update(); }
+    }
     // Linux 由当前图形会话持有剪贴板，请求粘贴时仍可读取复制的地址或报告。
     // 使用框架的文本控件可同时适配原生 Wayland 和 X11，不抢占输入焦点。
     clipboard-buffer := TextInput { visible: false; read-only: true; }
@@ -149,68 +198,103 @@ export component ConnectWindow inherits Window {
 
     // 顶部两列分别延续侧栏与正文的背景，品牌、导航和窗口控制只占一行。
     Rectangle {
-        background: root.mac-workspace
-            ? @linear-gradient(168deg, Theme.toolbar 0%, Theme.background 44%, Theme.panel 100%)
-            : Theme.background;
+        background: root.mac-sidebar-material ? transparent : Theme.background;
         border-width: root.mac-workspace ? 0px : 1px; border-color: Theme.line;
         border-radius: root.frame-radius; clip: true;
+        if root.mac-sidebar-material: Rectangle {
+            x: root.sidebar-width; width: parent.width - self.x; background: Theme.background;
+        }
         VerticalLayout {
             padding: root.mac-workspace ? 0px : 1px; spacing: 0px;
-            Rectangle {
-                height: root.mac-workspace ? 50px : 58px; background: Theme.toolbar;
+            if !root.mac-workspace: Rectangle {
+                height: 58px; background: Theme.background;
                 HorizontalLayout {
                     spacing: 0px;
                     Rectangle {
                         width: root.sidebar-width; background: Theme.sidebar;
                         HorizontalLayout {
-                            padding-left: root.mac-workspace ? 15px : 20px; spacing: 10px;
+                            padding-left: 20px; spacing: 10px;
                             Rectangle {
-                                width: root.mac-workspace ? 26px : 30px;
+                                width: 30px;
                                 Image { y: (parent.height - self.height) / 2; source: @image-url("../../../packages/branding/assets/oryumo-mark.png"); width: parent.width; height: parent.width; }
                             }
-                            Text { text: root.mac-workspace ? "连接工作区" : "Oryumo Connect"; color: Theme.text; font-size: root.mac-workspace ? 14px : 18px; font-weight: 650; vertical-alignment: center; horizontal-stretch: 1; }
+                            Text { text: "Oryumo Connect"; color: Theme.text; font-size: 18px; font-weight: 650; vertical-alignment: center; horizontal-stretch: 1; }
                         }
-                        TitleDragArea { enabled: !root.native-frame && !root.mac-workspace; toggle-maximized => { root.maximized = !root.maximized; } }
+                        TitleDragArea { enabled: !root.native-frame; toggle-maximized => { root.maximized = !root.maximized; } }
                     }
                     Rectangle { width: 1px; background: Theme.line; }
                     HorizontalLayout {
                         padding-left: 12px; padding-top: 9px; padding-bottom: 9px; spacing: 4px; horizontal-stretch: 0;
                         for name[index] in ["连接概览", "隧道工作台", "连接诊断", "连接日志"]: NavItem {
-                            text: name; min-width: root.mac-workspace ? 96px : 110px;
+                            text: name; min-width: 110px;
                             max-width: self.min-width; header-tab: true; selected: root.page == index; clicked => { root.page = index; }
                         }
                     }
                     // 留白独占剩余宽度，拖动命中区域与页签、系统按钮没有重叠。
-                    TitleDragArea { enabled: !root.native-frame && !root.mac-workspace; horizontal-stretch: 1; toggle-maximized => { root.maximized = !root.maximized; } }
+                    TitleDragArea { enabled: !root.native-frame; horizontal-stretch: 1; toggle-maximized => { root.maximized = !root.maximized; } }
                     // 更新入口进入偏好设置，安装仍需用户确认；红色与无障碍名称同时提示新版本。
                     WindowButton {
                         width: 36px; glyph-size: 17px; glyph: @image-url("assets/icons/Download.svg");
                         label: root.available-version.is-empty ? "检查软件更新" : "发现新版本 " + root.available-version;
-                        ink: root.available-version.is-empty ? (root.mac-workspace ? Theme.text : #111111) : (root.dark ? #ff696e : #d52735);
-                        light-backing: !root.mac-workspace && root.dark && root.available-version.is-empty;
-                        clicked => { root.settings-tab = 3; root.page = 4; if root.available-version.is-empty && !root.busy { root.update(); } }
+                        ink: root.available-version.is-empty ? #111111 : (root.dark ? #ff696e : #d52735);
+                        light-backing: root.dark && root.available-version.is-empty;
+                        clicked => { root.show-updates(); }
                     }
                     WindowButton { width: 36px; glyph-size: 18px; label: "打开 GitHub 项目主页"; glyph: @image-url("assets/icons/GitHub.svg"); clicked => { root.open-repository(); } }
-                    if !root.mac-workspace: WindowButton { label: "最小化"; glyph: @image-url("assets/icons/Minus.svg"); clicked => { root.minimized = true; } }
-                    if !root.mac-workspace: WindowButton { label: root.maximized ? "还原窗口" : "最大化"; glyph: root.maximized ? @image-url("assets/icons/Copy.svg") : @image-url("assets/icons/Square.svg"); clicked => { root.maximized = !root.maximized; } }
-                    if !root.mac-workspace: WindowButton { label: "关闭窗口，后台保持连接"; glyph: @image-url("assets/icons/X.svg"); close-button: true; clicked => { root.close-window(); } }
+                    WindowButton { label: "最小化"; glyph: @image-url("assets/icons/Minus.svg"); clicked => { root.minimized = true; } }
+                    WindowButton { label: root.maximized ? "还原窗口" : "最大化"; glyph: root.maximized ? @image-url("assets/icons/Copy.svg") : @image-url("assets/icons/Square.svg"); clicked => { root.maximized = !root.maximized; } }
+                    WindowButton { label: "关闭窗口，后台保持连接"; glyph: @image-url("assets/icons/X.svg"); close-button: true; clicked => { root.close-window(); } }
                 }
             }
             HorizontalLayout {
                 spacing: 0px;
                 Rectangle {
-                    width: root.sidebar-width; background: Theme.sidebar;
+                    width: root.sidebar-width;
+                    background: root.mac-sidebar-material ? Theme.sidebar.with-alpha(0.22) : Theme.sidebar;
                     VerticalLayout {
-                        padding: 15px; spacing: 10px;
-                        Caption { text: "服务器"; height: 25px; vertical-alignment: center; font-weight: 600; }
-                        // 新增入口固定在列表上方，已有多台服务器时也能直接操作。
-                        NavItem { text: "添加服务器"; glyph: @image-url("assets/icons/Plus.svg"); selected: root.selected-server.is-empty && root.page == 0; enabled: !root.busy; clicked => { root.select-server(""); root.page = 0; body-scroll.content-y = 0px; } }
+                        padding: root.mac-workspace ? 12px : 15px;
+                        padding-top: root.mac-workspace ? 0px : 15px;
+                        spacing: root.mac-workspace ? 5px : 10px;
+                        if root.mac-workspace: Rectangle {
+                            height: 43px;
+                            TitleDragArea {
+                                x: 72px; width: parent.width - self.x;
+                                toggle-maximized => { root.maximized = !root.maximized; }
+                            }
+                        }
+                        if root.mac-workspace: HorizontalLayout {
+                            height: 33px; spacing: 8px; padding-left: 7px;
+                            Image { source: @image-url("../../../packages/branding/assets/oryumo-mark.png"); width: 19px; image-fit: contain; }
+                            Text { text: "Oryumo Connect"; color: Theme.text; font-size: 14px; font-weight: 650; vertical-alignment: center; }
+                        }
+                        if root.mac-workspace: VerticalLayout {
+                            padding-top: 12px; padding-bottom: 10px; spacing: 2px;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                Caption { text: "工作区"; height: 20px; vertical-alignment: center; font-weight: 600; }
+                            }
+                            for item[index] in [
+                                { name: "连接概览", glyph: @image-url("assets/icons/Monitor.svg") },
+                                { name: "隧道工作台", glyph: @image-url("assets/icons/Network.svg") },
+                                { name: "连接诊断", glyph: @image-url("assets/icons/Activity.svg") },
+                                { name: "连接日志", glyph: @image-url("assets/icons/ScrollText.svg") }
+                            ]: NavItem {
+                                text: item.name; glyph: item.glyph;
+                                selected: root.page == index && !root.adding-server;
+                                clicked => { root.page = index; }
+                            }
+                        }
+                        HorizontalLayout {
+                            padding-left: root.mac-workspace ? 8px : 0px;
+                            Caption { text: "服务器"; height: root.mac-workspace ? 20px : 25px; vertical-alignment: center; font-weight: 600; }
+                        }
+                        NavItem { text: "添加服务器"; glyph: @image-url("assets/icons/Plus.svg"); selected: root.adding-server; enabled: !root.busy; clicked => { root.select-server(""); root.page = 0; body-scroll.content-y = 0px; } }
                         // 长列表只滚动服务器区域，底部偏好设置和服务器总数保持可见。
                         ScrollView {
                             horizontal-scrollbar-policy: always-off;
                             content-width: self.visible-width;
                             VerticalLayout {
-                                padding-right: 2px; alignment: start; spacing: 5px;
+                                padding-right: 2px; alignment: start; spacing: root.mac-workspace ? 3px : 5px;
                                 for server in root.servers: NavItem {
                                     text: server.name; subtitle: server.status; selected: server.id == root.selected-server;
                                     dot-color: server.needs-attention ? Theme.warning : server.online ? Theme.success : server.running ? Theme.warning : Theme.muted;
@@ -218,31 +302,62 @@ export component ConnectWindow inherits Window {
                                 }
                             }
                         }
-                        Caption { text: root.online-count + " / " + root.server-count + " 台服务器在线"; }
+                        if !root.mac-workspace || root.server-count > 0: Caption { text: root.online-count + " / " + root.server-count + " 台服务器在线"; }
                         Rectangle { height: 1px; background: Theme.line; }
                         NavItem { text: "偏好设置"; glyph: @image-url("assets/icons/Settings.svg"); selected: root.page == 4; clicked => { root.page = 4; } }
-                        Caption { text: "v" + root.version; font-size: 11px; }
+                        if !root.mac-workspace: Caption { text: "v" + root.version; font-size: 11px; }
+                        if root.mac-workspace: HorizontalLayout {
+                            height: 27px; padding-left: 8px;
+                            Caption { text: root.version.is-empty ? "" : "v" + root.version; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; }
+                            Button { text: "停止并退出"; borderless: true; min-height: 26px; enabled: !root.busy; clicked => { root.confirmation = "shutdown"; } }
+                        }
                     }
                 }
                 Rectangle { width: 1px; background: Theme.line; }
                 VerticalLayout {
                     spacing: 0px; horizontal-stretch: 1;
+                    if root.mac-workspace: HorizontalLayout {
+                        height: 46px; padding-right: 16px; padding-top: 8px; padding-bottom: 8px; spacing: 4px;
+                        TitleDragArea { horizontal-stretch: 1; toggle-maximized => { root.maximized = !root.maximized; } }
+                        if root.page != 4 && !root.adding-server: WindowButton {
+                            width: 30px; height: 30px; glyph-size: 15px; label: "刷新"; glyph: @image-url("assets/icons/RotateCw.svg");
+                            ink: Theme.muted; enabled: !root.busy; clicked => { root.refresh(); }
+                        }
+                        WindowButton {
+                            width: 30px; height: 30px; glyph-size: 15px; glyph: @image-url("assets/icons/Download.svg"); ink: Theme.muted;
+                            indicator: !root.available-version.is-empty;
+                            label: root.available-version.is-empty ? "检查软件更新" : "发现新版本 " + root.available-version;
+                            clicked => { root.show-updates(); }
+                        }
+                        WindowButton {
+                            width: 30px; height: 30px; glyph-size: 16px; label: "打开 GitHub 项目主页"; glyph: @image-url("assets/icons/GitHub.svg"); ink: Theme.muted;
+                            clicked => { root.open-repository(); }
+                        }
+                    }
                     body-scroll := ScrollView {
                         horizontal-scrollbar-policy: always-off;
                         content-width: self.visible-width;
                         VerticalLayout {
-                            alignment: start; padding: root.mac-workspace ? 26px : 22px;
-                            spacing: root.mac-workspace ? 18px : 16px;
+                            alignment: start; padding: root.mac-workspace ? 32px : 22px;
+                            padding-top: root.mac-workspace ? 10px : 22px;
+                            spacing: 16px;
+                            width: root.mac-workspace ? min(body-scroll.visible-width, 884px) : body-scroll.visible-width;
+                            x: root.mac-workspace ? (body-scroll.visible-width - self.width) / 2 : 0px;
                             HorizontalLayout {
                                 spacing: 9px;
                                 VerticalLayout {
                                     spacing: 4px; horizontal-stretch: 1;
-                                    Title { text: root.page == 0 ? (root.selected-server.is-empty ? "添加服务器" : "连接概览") : root.page == 1 ? "隧道工作台" : root.page == 2 ? "连接诊断" : root.page == 3 ? "连接日志" : "偏好设置"; font-size: 29px; }
-                                    if root.page != 4: Caption { text: "设备  " + root.hostname; }
+                                    Title { text: root.page-title; font-size: root.mac-workspace ? 25px : 29px; }
+                                    if root.mac-workspace && root.adding-server: Caption { text: "导入服务端配置即可连接，也可以手动添加。"; }
+                                    if root.page != 4 && (!root.mac-workspace || (!root.adding-server && !root.hostname.is-empty)): Caption { text: "设备  " + root.hostname; }
                                 }
-                                if root.page == 1: PrimaryButton { text: "一键诊断"; glyph: @image-url("assets/icons/Activity.svg"); max-height: 36px; vertical-stretch: 0; enabled: !root.busy; clicked => { root.diagnose(""); } }
-                                Button { text: "刷新"; glyph: @image-url("assets/icons/RotateCw.svg"); max-height: 36px; enabled: !root.busy; vertical-stretch: 0;
-                                    horizontal-stretch: root.mac-workspace ? 0 : 1; clicked => { root.refresh(); } }
+                                if root.page == 1: PrimaryButton { text: "一键诊断"; glyph: @image-url("assets/icons/Activity.svg"); max-height: 36px; max-width: root.mac-workspace ? self.min-width : 10000px; vertical-stretch: 0; enabled: !root.busy; clicked => { root.diagnose(""); } }
+                                if root.mac-workspace && root.adding-server: PrimaryButton {
+                                    text: "导入配置…"; glyph: @image-url("assets/icons/FolderOpen.svg");
+                                    max-width: self.min-width; max-height: 32px; vertical-stretch: 0;
+                                    enabled: !root.busy; clicked => { root.import-config(); }
+                                }
+                                if !root.mac-workspace: Button { text: "刷新"; glyph: @image-url("assets/icons/RotateCw.svg"); max-height: 36px; enabled: !root.busy; vertical-stretch: 0; horizontal-stretch: 1; clicked => { root.refresh(); } }
                             }
                             // 接入概览分别呈现设备身份和导入/密钥入口，已绑定服务器可独立暂停或恢复。
                             if root.page == 0: VerticalLayout {
@@ -276,32 +391,46 @@ export component ConnectWindow inherits Window {
                                 if root.selected-server.is-empty: Panel {
                                     height: add-layout.min-height;
                                     add-layout := VerticalLayout {
-                                        padding: 20px; spacing: 12px;
-                                        SectionHeading { glyph: @image-url("assets/icons/Globe.svg"); heading: "手动添加"; description: "保存服务器地址后，可以随时使用设备密钥接入。"; }
+                                        padding: root.mac-workspace ? 18px : 20px;
+                                        spacing: root.mac-workspace ? 15px : 12px;
+                                        if root.mac-workspace: Title { text: "手动添加"; font-size: 15px; }
+                                        if !root.mac-workspace: SectionHeading { glyph: @image-url("assets/icons/Globe.svg"); heading: "手动添加"; description: "保存服务器地址后，可以随时使用设备密钥接入。"; }
                                         ConnectionFields { server <=> root.server; bridge <=> root.bridge; ca <=> root.ca; insecure-loopback <=> root.insecure-loopback; editable: !root.busy; edited => { root.profile-dirty = true; } }
-                                        HorizontalLayout { PrimaryButton { text: "添加并保存"; enabled: !root.busy && !root.server.is-empty && !root.bridge.is-empty; clicked => { root.save-profile(); } } Rectangle { horizontal-stretch: 1; } }
+                                        HorizontalLayout {
+                                            if root.mac-workspace: Rectangle { horizontal-stretch: 1; }
+                                            Button { text: "添加并保存"; accented: !root.mac-workspace; enabled: !root.busy && !root.server.is-empty && !root.bridge.is-empty; clicked => { root.save-profile(); } }
+                                            if !root.mac-workspace: Rectangle { horizontal-stretch: 1; }
+                                        }
                                     }
                                 }
                                 Panel {
                                     height: enrollment-layout.min-height;
+                                    background: root.mac-workspace && root.adding-server ? transparent : Theme.panel;
+                                    border-width: root.mac-workspace && root.adding-server ? 0px : 1px;
                                     enrollment-layout := VerticalLayout {
-                                        padding: 20px; spacing: 14px;
-                                        HorizontalLayout {
+                                        padding: root.mac-workspace ? 18px : 20px; spacing: 14px;
+                                        if !root.mac-workspace || !root.adding-server: HorizontalLayout {
                                             spacing: 10px;
                                             SectionHeading { glyph: @image-url("assets/icons/FolderOpen.svg"); heading: "配置文件接入"; description: "从服务端导出 .oryumo.json 文件，导入即可连接。"; horizontal-stretch: 1; }
                                             PrimaryButton { text: "导入配置并连接"; enabled: !root.busy; vertical-stretch: 0; clicked => { root.import-config(); } }
                                         }
                                         if !root.bound: VerticalLayout {
                                             spacing: 9px;
-                                            Rectangle { height: 1px; background: Theme.line; }
-                                            Caption { text: "或使用一次性设备密钥"; }
+                                            if !root.mac-workspace || !root.adding-server: Rectangle { height: 1px; background: Theme.line; }
+                                            if root.mac-workspace && root.adding-server: Title { text: "一次性设备密钥"; font-size: 15px; }
+                                            if !root.mac-workspace || !root.adding-server: Caption { text: "或使用一次性设备密钥"; }
                                             HorizontalLayout {
                                                 spacing: 8px;
                                                 Rectangle {
-                                                    min-height: 36px; horizontal-stretch: 1; border-width: 1px; border-color: Theme.line; border-radius: 7px; background: Theme.background;
-                                                    TextInput { x: 10px; width: parent.width - 20px; height: parent.height; text <=> root.device-key; input-type: root.key-visible ? text : password; color: Theme.text; vertical-alignment: center; accessible-label: "设备密钥"; enabled: !root.busy; }
+                                                    min-height: root.mac-workspace ? 30px : 36px; horizontal-stretch: 1;
+                                                    border-width: 1px; border-color: root.mac-workspace && key-field.has-focus ? Theme.accent-ink : Theme.line;
+                                                    border-radius: 7px; background: root.mac-workspace ? Theme.field : Theme.background;
+                                                    if root.mac-workspace && root.device-key.is-empty && !key-field.has-focus: Caption {
+                                                        x: 10px; height: parent.height; text: "粘贴设备密钥"; vertical-alignment: center;
+                                                    }
+                                                    key-field := TextInput { x: 10px; width: parent.width - 20px; height: parent.height; text <=> root.device-key; input-type: root.key-visible ? text : password; color: Theme.text; vertical-alignment: center; accessible-label: "设备密钥"; enabled: !root.busy; }
                                                 }
-                                                Button { text: root.key-visible ? "隐藏" : "显示"; clicked => { root.key-visible = !root.key-visible; } }
+                                                Button { text: root.key-visible ? "隐藏" : "显示"; borderless: root.mac-workspace; clicked => { root.key-visible = !root.key-visible; } }
                                                 Button { text: root.busy ? "正在接入…" : "连接此电脑"; enabled: !root.busy && !root.device-key.is-empty; clicked => { root.connect(); } }
                                             }
                                         }
@@ -455,7 +584,7 @@ export component ConnectWindow inherits Window {
                                                 width: 248px; spacing: 14px; alignment: start;
                                                 Caption { text: "当前主题色"; }
                                                 Rectangle { height: 62px; background: Theme.accent; border-radius: 8px; Text { text: root.accent-input.is-empty ? "Oryumo 默认色" : root.accent-input; color: Theme.accent-text; font-size: 17px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; } }
-                                                LineEdit { text <=> root.accent-input; placeholder-text: root.mac-workspace ? (root.dark ? "#8dc5ec" : "#256b9e") : "#6755d8"; accessible-label: "主题色 HEX 值"; edited => { root.appearance-dirty = true; root.preview-appearance(); } }
+                                                LineEdit { text <=> root.accent-input; placeholder-text: root.mac-workspace ? (root.dark ? "#82aefa" : "#2863c6") : "#6755d8"; accessible-label: "主题色 HEX 值"; edited => { root.appearance-dirty = true; root.preview-appearance(); } }
                                                 Caption { text: "常用颜色"; }
                                                 HorizontalLayout {
                                                     spacing: 8px;
@@ -488,13 +617,13 @@ export component ConnectWindow inherits Window {
                             }
                         }
                     }
-                    Rectangle {
-                        height: 43px; background: Theme.panel;
+                    if !root.mac-workspace || !root.footer-message.is-empty: Rectangle {
+                        height: root.mac-workspace ? 32px : 43px; background: root.mac-workspace ? Theme.background : Theme.panel;
                         Rectangle { y: 0px; height: 1px; background: Theme.line; }
                         HorizontalLayout { padding-left: 22px; padding-right: 18px; padding-top: 5px; padding-bottom: 5px; spacing: 12px;
                             if !root.footer-message.is-empty: Rectangle { width: 6px; Rectangle { y: (parent.height - self.height) / 2; width: 6px; height: 6px; border-radius: 3px; background: root.failed ? Theme.danger : Theme.muted; } }
                             Caption { text: root.footer-message; color: root.failed ? Theme.danger : Theme.muted; vertical-alignment: center; horizontal-stretch: 1; }
-                            Button { text: "停止全部并退出"; enabled: !root.busy; clicked => { root.confirmation = "shutdown"; } }
+                            if !root.mac-workspace: Button { text: "停止全部并退出"; enabled: !root.busy; clicked => { root.confirmation = "shutdown"; } }
                         }
                     }
                 }

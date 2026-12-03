@@ -3066,9 +3066,11 @@ dependencies = [
 
 [[package]]
 name = "oryumo-connect"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "arboard",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
  "serde",
  "serde_json",
  "slint",
