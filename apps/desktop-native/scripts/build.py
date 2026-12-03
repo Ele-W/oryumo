@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a self-contained Oryumo Connect preview on macOS or Windows."""
+"""在当前系统构建可独立分发并用于在线更新的客户端。"""
 
 import json
 import os
@@ -80,20 +80,23 @@ def mac_bundle(stage, client, env, version, platform_asset):
     return bundle
 
 
-def windows_bundle(stage, client, env, version, platform_asset):
-    shutil.copy2(client, stage / "oryumo-connect.exe")
+def portable_bundle(stage, client, env, version, platform_asset):
+    """Windows 和 Linux 共享平铺目录，更新程序只替换清单中的发行文件。"""
+    suffix = client.suffix
+    shutil.copy2(client, stage / client.name)
     shutil.copyfile(ROOT / "COPYING", stage / "COPYING")
     make_manifest(stage / "desktop-release.json", version, platform_asset)
-    build_agent(stage / "oryumo-agent.exe", version, {**env, "CGO_ENABLED": "0"})
+    build_agent(stage / ("oryumo-agent" + suffix), version, {**env, "CGO_ENABLED": "0"})
     # 发布前检查实际 PE 依赖，确保普通 Windows 用户无需另装 C++ 运行库。
-    run("go", "run", APP / "scripts" / "verify_windows.go", stage / "oryumo-connect.exe", stage / "oryumo-agent.exe", env=env)
+    if suffix == ".exe":
+        run("go", "run", APP / "scripts" / "verify_windows.go", stage / "oryumo-connect.exe", stage / "oryumo-agent.exe", env=env)
     return stage
 
 
 def main():
     system = platform.system()
-    if system not in {"Darwin", "Windows"}:
-        raise SystemExit("Run this script on macOS or Windows.")
+    if system not in {"Darwin", "Windows", "Linux"}:
+        raise SystemExit("请在 Windows、macOS 或 Linux 上运行。")
     env = os.environ.copy()
     # Let the selected Go executable locate its matching standard library.
     env.pop("GOROOT", None)
@@ -118,10 +121,10 @@ def main():
     suffix = ".exe" if system == "Windows" else ""
     client = Path(package["target_directory"]) / target / "release" / ("oryumo-connect" + suffix)
     arch = target.split("-")[0]
-    platform_asset = f"OryumoConnect-{'macos' if system == 'Darwin' else 'windows'}-{arch}.zip"
+    platform_asset = f"OryumoConnect-{'macos' if system == 'Darwin' else system.lower()}-{arch}.zip"
     output = OUTPUT / platform_asset
     env["GOARCH"] = {"x86_64": "amd64", "aarch64": "arm64"}[arch]
-    env["GOOS"] = "darwin" if system == "Darwin" else "windows"
+    env["GOOS"] = system.lower()
     OUTPUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUTPUT) as tmp:
         stage = Path(tmp)
@@ -131,7 +134,7 @@ def main():
         else:
             payload = stage / APP_NAME
             payload.mkdir()
-            windows_bundle(payload, client, env, version, platform_asset)
+            portable_bundle(payload, client, env, version, platform_asset)
             archive = Path(shutil.make_archive(str(stage / "package"), "zip", payload))
         archive.replace(output)
     print(output)

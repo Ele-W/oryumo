@@ -40,8 +40,10 @@ def sha256(path):
 
 def platform_assets():
     system, machine = platform.system(), platform.machine().lower()
-    if system == "Darwin" and machine in {"arm64", "aarch64"}:
-        return "OryumoConnect-macos-aarch64.zip", "OryumoConnect-macos-aarch64.dmg"
+    if system == "Darwin" and machine in {"arm64", "aarch64", "x86_64"}:
+        # 磁盘映像和更新包使用相同架构，避免 Intel 和 Apple 芯片混装。
+        arch = "x86_64" if machine == "x86_64" else "aarch64"
+        return f"OryumoConnect-macos-{arch}.zip", f"OryumoConnect-macos-{arch}.dmg"
     if system == "Windows" and machine in {"amd64", "x86_64"}:
         return "OryumoConnect-windows-x86_64.zip", "OryumoConnect-windows-x86_64-setup.exe"
     raise ValueError("Use a macOS Apple Silicon or Windows x64 build host.")
@@ -118,7 +120,7 @@ def verify_mac_bundle(bundle, version):
     for executable in ("oryumo-connect", "oryumo-agent"):
         path = contents / "MacOS" / executable
         architectures = run("lipo", "-archs", path, capture_output=True, text=True).stdout.strip()
-        if architectures != "arm64" or not os.access(path, os.X_OK):
+        if architectures != platform.machine().lower() or not os.access(path, os.X_OK):
             raise ValueError(f"Invalid macOS executable {executable}.")
     run("codesign", "--verify", "--deep", "--strict", bundle)
 

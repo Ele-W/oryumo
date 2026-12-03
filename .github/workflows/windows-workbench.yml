@@ -1,4 +1,4 @@
-name: Windows 客户端与配套服务端
+name: 三平台客户端与配套服务端
 
 # 普通推送和拉取请求生成可下载构建产物，版本标签发布完整 Release 供一键更新使用。
 on:
@@ -115,6 +115,51 @@ jobs:
             apps/desktop-native/target
           key: windows-rust-1.96-${{ hashFiles('apps/desktop-native/Cargo.lock') }}
 
+  unix-client:
+    name: 客户端 ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: v2/go.mod
+          cache-dependency-path: v2/go.sum
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: 安装 Linux 构建与桌面验证依赖
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-0 libgl1-mesa-dev libwayland-dev libudev-dev libfontconfig-dev libxcb-xfixes0-dev libxcb-shape0-dev libsecret-tools gnome-keyring dbus-x11 xvfb fonts-noto-cjk zenity
+      - name: 选择固定 Rust 工具链
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup override set 1.96.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-native
+          shared-key: desktop-${{ matrix.runner }}
+          cache-on-failure: true
+      - name: 编译并测试当前平台客户端
+        run: |
+          cargo test --release --locked --manifest-path apps/desktop-native/Cargo.toml --target "$(rustc -vV | awk '/^host:/ {print $2}')"
+          go -C v2 test ./internal/desktop... ./internal/localagent ./internal/autostart -count=1 -timeout=150s
+          python apps/desktop-native/scripts/build.py
+      - name: 构建和挂载验证 macOS 磁盘映像
+        if: runner.os == 'macOS'
+        run: python apps/desktop-native/scripts/package_installer.py --zip v2/bin/desktop-native/OryumoConnect-*.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: 客户端-${{ matrix.runner }}
+          path: v2/bin/desktop-native/OryumoConnect-*
+          if-no-files-found: error
+          compression-level: 0
+
   server:
     name: 配套服务端
     runs-on: ubuntu-latest
@@ -154,7 +199,7 @@ jobs:
   release:
     name: 发布客户端与服务端版本
     if: startsWith(github.ref, 'refs/tags/desktop-v')
-    needs: [windows-client, server]
+    needs: [windows-client, unix-client, server]
     runs-on: ubuntu-latest
     permissions:
       contents: write
