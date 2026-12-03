@@ -2,6 +2,8 @@
 
 Rust + Slint 桌面窗口支持 macOS 和 Windows。界面直接绘制，可通过本机窗口登录 V2、登记当前电脑、创建和启停 TCP 或 HTTP 隧道。HTTP 隧道在服务端配置平台域名后可用。
 
+普通用户可按[客户端图文教程](../../docs/client-guide.md)安装 Windows / macOS 客户端并接入设备。
+
 ## 下载和安装
 
 从 [GitHub Releases](https://github.com/Ele-W/oryumo/releases) 选择本机安装包。
