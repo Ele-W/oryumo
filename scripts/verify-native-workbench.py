@@ -167,7 +167,8 @@ def main():
             filename = output / f"接入配置-{index + 1}.oryumo.json"
             filename.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
             record = bridge.call("import_config", argument=str(filename))
-            assert not record.get("error"), "导入配置未完成接入"
+            # 只输出桥接层面向用户的错误，区分登记失败、密钥环上锁与 IPC 超时。
+            assert not record.get("error"), f"导入配置未完成接入：{record.get('error')}"
             assert "enrollment_code" not in json.dumps(record), "导入结果泄漏一次性凭据"
             records.append(record)
         checks.append("服务端导出配置文件，客户端直接导入两台服务器并完成真实登记")

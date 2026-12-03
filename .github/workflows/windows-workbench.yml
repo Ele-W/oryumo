@@ -151,6 +151,8 @@ jobs:
           # 仅在当前临时运行器上建立可解锁的测试钥匙串。
           chain="$RUNNER_TEMP/desktop-tests.keychain-db"
           security create-keychain -p desktop-test "$chain"
+          # 保持临时钥匙串在慢速冷编译和验证期间可用，仅作用于此运行器。
+          security set-keychain-settings -lut 21600 "$chain"
           security unlock-keychain -p desktop-test "$chain"
           security list-keychains -d user -s "$chain" "$HOME/Library/Keychains/login.keychain-db"
           security default-keychain -d user -s "$chain"
@@ -169,6 +171,7 @@ jobs:
       - name: 验证 macOS 图形窗口、钥匙串与真实隧道
         if: runner.os == 'macOS'
         run: |
+          security unlock-keychain -p desktop-test "$RUNNER_TEMP/desktop-tests.keychain-db"
           python apps/desktop-native/scripts/verify_unix_package.py v2/bin/desktop-native/*.zip
       - name: 构建和挂载验证 macOS 磁盘映像
         if: runner.os == 'macOS'
