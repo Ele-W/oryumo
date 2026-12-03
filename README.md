@@ -16,7 +16,7 @@
 
 Oryumo 是开源、自部署的内网穿透与连接管理项目。V2 提供 **Web 控制台、Windows / macOS 原生桌面客户端和跨平台命令行 Agent**，支持设备登记、TCP / HTTP 隧道、配置历史与真实运行回执。你可以用它访问内网网站、连接 SSH、使用 Windows 远程桌面，或把本地开发服务提供给外部访问。
 
-> 当前桌面发行版为 **0.1.1 开发预览**，已发布 Windows x64 和 macOS Apple Silicon 安装包。Linux 使用命令行 Agent；完整平台与安装方式见下表。V2 当前支持 TCP / HTTP，传统版本的 UDP、SOCKS5、P2P 等能力见[传统版本文档](docs/README.md)。
+> 本期交付 **Windows x64 0.1.3** 与配套 Windows / Linux 服务端，包含融合标题栏、隧道工作台、连接诊断和主题色盘。macOS Apple Silicon 可继续使用原有 0.1.1 安装包。Linux 使用命令行 Agent；完整平台与安装方式见下表。V2 当前支持 TCP / HTTP，传统版本的 UDP、SOCKS5、P2P 等能力见[传统版本文档](docs/README.md)。
 
 ## 界面预览
 
@@ -24,21 +24,21 @@ Web 控制台：集中查看设备、公开入口和隧道实际状态。
 
 ![Oryumo Web 控制台，两条真实运行的 TCP 和 HTTP 隧道](docs/screenshots/web-tunnels.png)
 
-Windows 原生客户端：填写管理面、Agent 地址及账户，登录后接入当前电脑。
+Windows 原生客户端：通过设备密钥接入多个服务器，在工作台查看真实隧道并快速连接。
 
-<p align="center"><img src="docs/screenshots/desktop-windows-login.jpg" alt="Oryumo Connect 0.1.1 Windows 原生客户端登录界面" width="780" /></p>
+<p align="center"><img src="docs/screenshots/desktop-windows-workbench-0.1.3.png" alt="Oryumo Connect 0.1.3 Windows 隧道工作台" width="780" /></p>
 
-截图来自实际运行的程序。Web 使用独立本机演示环境，图中的回环地址、随机端口和演示域名用于说明流程；macOS 沿用同一套原生界面，尚无 Mac 实机截图。截图来源与复现方式见[截图说明](docs/screenshots/README.md)。
+截图来自实际运行的程序。Web 使用独立本机演示环境，图中的回环地址、随机端口和演示域名用于说明流程；本期界面改版针对 Windows；macOS 旧版保持原有界面。截图来源与复现方式见[截图说明](docs/screenshots/README.md)。
 
 <a id="download"></a>
 
 ## 下载与安装
 
-下面的下载链接指向已发布的 [`desktop-v0.1.1`](https://github.com/Ele-W/oryumo/releases/tag/desktop-v0.1.1)，完整版本列表见 [Releases](https://github.com/Ele-W/oryumo/releases)。新版本发布后，也可以在桌面端点击“检查更新”。
+下面的下载链接指向已发布的 [`desktop-v0.1.3`](https://github.com/Ele-W/oryumo/releases/tag/desktop-v0.1.3)，完整版本列表见 [Releases](https://github.com/Ele-W/oryumo/releases)。新版本发布后，也可以在桌面端点击“检查更新”。
 
 | 系统 / 架构 | 客户端 | 下载或构建入口 | 安装方式 |
 | --- | --- | --- | --- |
-| Windows x64（Intel / AMD） | 原生桌面 | [安装向导 EXE](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.1/OryumoConnect-windows-x86_64-setup.exe) · [便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.1/OryumoConnect-windows-x86_64.zip) | 运行向导，或完整解压 ZIP 后运行 |
+| Windows x64（Intel / AMD） | 原生桌面 | [安装向导 EXE](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.3/OryumoConnect-windows-x86_64-setup.exe) · [便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.3/OryumoConnect-windows-x86_64.zip) | 运行向导，或完整解压 ZIP 后运行 |
 | macOS Apple Silicon（M 系列） | 原生桌面 | [安装镜像 DMG](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.1/OryumoConnect-macos-aarch64.dmg) · [便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.1/OryumoConnect-macos-aarch64.zip) | 打开 DMG，将应用拖入“应用程序” |
 | macOS Intel | 原生桌面 / CLI | [本机源码构建](docs/client-guide.md#source) | 当前发行版没有 Intel 桌面安装包 |
 | Linux amd64 / arm64 | 命令行 Agent | [Linux 安装教程](docs/client-guide.md#linux) | 编译单个 Agent 程序，前台运行或配置 systemd |
@@ -48,8 +48,8 @@ Windows 原生客户端：填写管理面、Agent 地址及账户，登录后接
 
 1. 下载 Windows x64 **安装向导 EXE**，按向导安装。默认位置为 `%LOCALAPPDATA%\Programs\Oryumo Connect`，安装后从开始菜单打开。
 2. 也可选择便携 ZIP，完整解压到当前用户可写的固定目录，双击 **`oryumo-connect.exe`**。两种包均包含后台，无需另装 Go、Rust、Node.js 或 WebView2。
-3. 填写管理员提供的**管理面地址、Agent 地址、用户名、密码**，点击“登录”。
-4. 首次登录时填写本机名称，点击“接入此电脑”；设备显示“已连接”后即可新建隧道。
+3. 填写管理员提供的**管理面地址、Agent 通道**，在 Web 控制台创建设备并复制一次性设备密钥。
+4. 将设备密钥粘贴到“连接概览”，点击“连接此电脑”。在 Web 配置隧道后，客户端工作台即可查看状态并打开网页、远程桌面或 SSH。
 
 ```text
 OryumoConnect/
@@ -59,13 +59,13 @@ OryumoConnect/
 └── COPYING                 许可证
 ```
 
-安装版会建立开始菜单入口；便携版应保留上面的完整文件。Windows 安装包尚未进行 Authenticode 签名，当前桌面预览没有托盘。**关闭窗口后后台继续连接**；需要完全停止时使用窗口中的“退出并停止后台”。完整操作见 [Windows 图文教程](docs/client-guide.md#windows)。
+安装版会建立开始菜单入口；便携版应保留上面的完整文件。Windows 安装包尚未进行 Authenticode 签名，当前桌面预览没有托盘。**关闭窗口后后台继续连接**；需要完全停止时使用窗口中的“停止全部并退出”。完整操作见 [Windows 图文教程](docs/client-guide.md#windows)。
 
 ### macOS 桌面端
 
 1. 在“关于本机”确认芯片为 Apple M 系列，下载 **`macos-aarch64.dmg`**。
 2. 打开 DMG，将 **`Oryumo Connect.app`** 拖入“应用程序”，再从应用程序目录打开。需要当前用户专属目录时也可放入 `~/Applications`；ZIP 版则完整解压后放到固定位置。
-3. 填写管理面、Agent 地址和账户登录，点击“接入此电脑”。后续操作与 Windows 相同。
+3. 填写管理面、Agent 地址和账户登录，点击“接入此电脑”。这是 0.1.1 旧版账户接入流程，本期新版界面与设备密钥流程仅交付 Windows。
 
 当前应用使用临时签名，尚未完成开发者签名与公证；系统可能拦截首次打开。核对下载来源后按 macOS 的提示处理，详见 [macOS 安装说明](docs/client-guide.md#macos)。程序应放在当前用户可写的位置，以便应用内更新。
 
@@ -98,23 +98,24 @@ CGO_ENABLED=0 go build -trimpath -o "$HOME/.local/bin/oryumo-agent" ./cmd/oryumo
 
 | 信息 | 示例 | 填写规则 |
 | --- | --- | --- |
-| 管理面地址 | `https://connect.example.com:28090` | 包含 `https://`，不加 `/api` 或其他路径 |
+| 管理面地址 | `https://connect.example.com:28090` | 使用 `http://` 或 `https://`，不加 `/api` 或其他路径 |
 | Agent 地址 | `connect.example.com:28025` | 只填 `主机:端口`，不加协议前缀 |
-| 账户 | 管理员创建的用户名、密码 | 桌面端和 Web 控制台使用账户登录 |
+| 设备密钥 | Web 控制台创建设备后取得 | 新版 Windows 客户端使用一次性密钥，账户用于 Web 管理 |
 | 本地目标 | `127.0.0.1:3000` | Agent 所在电脑实际能够访问的服务 |
 
-示例域名和端口不是公共测试服务，请全部替换成实际配置。远程管理面使用 HTTPS，Agent 通道使用 TLS；私有 CA 的填写方式见[连接参数说明](docs/client-guide.md#connection)。
+示例域名和端口不是公共测试服务，请全部替换成实际配置。管理面支持 HTTP / HTTPS，HTTP 不加密管理与登记请求；远程 Agent 通道独立使用 TLS；私有 CA 的填写方式见[连接参数说明](docs/client-guide.md#connection)。
 
 ### 2. 接入设备
 
-- **Windows / macOS 桌面端**：账户登录后，填写本机设备名称，点击“接入此电脑”。
+- **Windows 0.1.3**：在 Web 创建设备取得一次性密钥，客户端填写连接参数和密钥后点击“连接此电脑”。
+- **macOS 0.1.1 旧版**：账户登录后填写本机设备名称，点击“接入此电脑”。
 - **Linux / 其他 CLI**：在 Web 控制台创建设备，复制一次性登记码，在 Agent 终端输入。
 
-设备必须实际在线才能应用隧道。桌面端会自行完成登记；CLI 登记码有效期为 10 分钟且只能使用一次。
+设备必须实际在线才能应用隧道。Windows 设备密钥和 CLI 登记码有效期为 10 分钟且只能使用一次。
 
 ### 3. 新建 TCP 隧道
 
-以本地网站 `127.0.0.1:3000` 为例，先确认它在 Agent 所在电脑能够访问。在桌面端点击“新建隧道”，或在 Web 控制台进入“隧道 → 新建隧道”：
+以本地网站 `127.0.0.1:3000` 为例，先确认它在 Agent 所在电脑能够访问。在 Web 控制台进入“隧道 → 新建隧道”；新版 Windows 客户端读取和连接已有隧道：
 
 | 配置项 | 示例 |
 | --- | --- |
@@ -146,15 +147,21 @@ HTTP 需要管理员先配置平台域名后缀、DNS 解析和 HTTP 入口；�
 
 | 操作 / 现象 | 说明 |
 | --- | --- |
-| 关闭桌面窗口 | 独立后台继续运行；重开窗口需要重新登录 |
+| 关闭 Windows 窗口 | 各服务器独立后台继续运行，重开窗口自动恢复已有设备身份 |
 | 暂停一条隧道 | 关闭该公开入口和已有连接，保留配置及端口预留 |
 | 暂停本机连接 | 停止这台电脑的后台连接，其他设备不受影响 |
 | 更新桌面端 | 0.1.1 起点击“检查更新”；更新会短暂重启，目录需可写 |
 | 保存了但访问失败 | 查看实际状态，确认设备在线、本地目标可达及公开端口放行 |
-| 证书错误 | 核对域名与证书；私有 CA 在高级设置填写 PEM 文本，CLI 使用 `-ca` 文件 |
-| 切换另一账户 | 原设备仍属于原账户；应由原账户解除绑定后再重新接入 |
+| 证书错误 | 核对域名与证书；私有 CA 在连接配置中填写 PEM 文本，CLI 使用 `-ca` 文件 |
+| 切换服务器 | 只切换当前显示内容，其他服务器继续独立运行 |
 
 更多说明见[完整客户端图文教程与常见问题](docs/client-guide.md)。
+
+## 配套服务端下载
+
+[Windows 服务端 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.3/OryumoServer-windows-x86_64.zip) · [Linux 服务端 tar.gz](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.3/OryumoServer-linux-x86_64.tar.gz)
+
+解压后按包内“使用说明.txt”创建账户并配置监听、公开来源和证书。隧道工作台及诊断需要同步升级配套服务端；运行数据与证书不包含在发行包中。
 
 ## 服务端与开发
 
@@ -178,7 +185,7 @@ go run ./cmd/oryumo-v2
 go run ./cmd/oryumo-agent -insecure-loopback
 ```
 
-桌面端连接此本机服务时填写 `http://127.0.0.1:8090`、`127.0.0.1:8025`，并在高级设置勾选“允许本机回环明文连接”。公网部署需另外配置监听、TLS、DNS 与端口，见 [V2 服务端配置](v2/README.md)和 [TCP / HTTP 引擎说明](docs/v2/engine-milestone.md)。
+桌面端连接此本机服务时填写 `http://127.0.0.1:8090`、`127.0.0.1:8025`，并在“偏好设置 → 连接配置”勾选“本机回环开发模式”。公网部署需另外配置监听、TLS、DNS 与端口，见 [V2 服务端配置](v2/README.md)和 [TCP / HTTP 引擎说明](docs/v2/engine-milestone.md)。
 
 | 文档 | 内容 |
 | --- | --- |

@@ -36,3 +36,7 @@ node scripts/capture-readme.mjs
 脚本启动独立本机服务端、真实 Agent、HTTP 目标服务和无头浏览器，先验证 TCP 与 HTTP Host 路由，再生成四张 Web 截图。退出时只停止自己启动的进程，数据库、凭据及校验报告保留在 Git 忽略的 `.verification/readme/时间戳/`，不提交这些运行数据。
 
 原生窗口截图需另行采集：运行完整桌面发行包，以 `--state-dir` 指向名称以 `OryumoConnect` 开头的独立目录，在其中的 `connection.json` 设置公开示例地址；确认画面未包含现有账户、真实服务器或其他应用后，仅保存目标窗口画面。不要用 Web 页面或设计原型替代原生截图。
+
+## Windows 0.1.3 界面改版截图
+
+`desktop-windows-workbench-0.1.3.png` 与 `desktop-windows-appearance-0.1.3.png` 来自实际 Rust 原生窗口，使用 `scripts/verify-native-workbench.py` 创建的独立双服务器、真实 Agent 与回环目标服务。工作台包含成功和故障隧道；外观图展示二维色盘及已保存的自定义主题。截图不含设备密钥、用户账户或现有服务器配置。

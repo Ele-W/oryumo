@@ -1,0 +1,145 @@
+import { Slider } from "std-widgets.slint";
+
+// 所有页面共用同一套中性色与强调色；明暗切换和色盘预览只修改这些令牌。
+export global Theme {
+    in-out property <bool> dark: false;
+    in-out property <color> accent: #6755d8;
+    in-out property <color> accent-text: #ffffff;
+    out property <color> background: dark ? #18191d : #f7f8fa;
+    out property <color> sidebar: dark ? #1d1e23 : #f0f1f5;
+    out property <color> panel: dark ? #222328 : #ffffff;
+    out property <color> hover: dark ? #2c2e35 : #edeef2;
+    out property <color> text: dark ? #f1f2f5 : #232630;
+    out property <color> muted: dark ? #a2a7b5 : #6b7180;
+    out property <color> line: dark ? #33353e : #e3e5ec;
+    out property <color> success: dark ? #76d9b2 : #167650;
+    out property <color> warning: dark ? #efbc78 : #99611f;
+    out property <color> danger: dark ? #f58e97 : #bc394c;
+}
+
+// 图标使用 Windows 自带的微软图标字体，沿用系统字形和缩放规则。
+export component Icon inherits Text {
+    font-family: "Segoe MDL2 Assets";
+    font-size: 16px;
+    color: Theme.muted;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    width: 22px;
+}
+export component Caption inherits Text { color: Theme.muted; font-size: 12px; overflow: elide; }
+export component Title inherits Text { color: Theme.text; font-size: 22px; font-weight: 650; overflow: elide; }
+export component Panel inherits Rectangle { background: Theme.panel; border-color: Theme.line; border-width: 1px; border-radius: 10px; }
+
+// 基础按钮统一悬停、按下、键盘焦点和禁用反馈，避免系统控件与品牌按钮色彩冲突。
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> accented: false;
+    in property <string> glyph;
+    callback clicked();
+    min-height: 34px;
+    preferred-height: 34px;
+    max-height: 34px;
+    vertical-stretch: 0;
+    min-width: label.preferred-width + (glyph.is-empty ? 28px : 54px);
+    opacity: enabled ? 1 : 0.45;
+    background: root.accented ? (pointer.pressed ? Theme.accent.darker(0.15) : pointer.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : pointer.has-hover ? Theme.hover : Theme.panel;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: focus.has-focus ? Theme.accent : root.accented ? transparent : Theme.line;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-enabled: enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    forward-focus: focus;
+    HorizontalLayout {
+        padding-left: 12px; padding-right: 12px; spacing: 8px; alignment: center;
+        if !root.glyph.is-empty: Icon { text: root.glyph; color: root.accented ? Theme.accent-text : Theme.muted; }
+        label := Text { text: root.text; color: root.accented ? Theme.accent-text : Theme.text; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    focus := FocusScope { enabled: root.enabled; key-pressed(event) => { if event.text == " " || event.text == "\n" { root.clicked(); return accept; } return reject; } }
+    pointer := TouchArea { enabled: root.enabled; clicked => { focus.focus(); root.clicked(); } }
+}
+export component PrimaryButton inherits Button { accented: true; }
+
+// 侧栏导航使用低饱和选中底色和细标记，保持大面积内容区安静、清晰。
+export component NavItem inherits Rectangle {
+    in property <string> text;
+    in property <string> glyph;
+    in property <bool> selected;
+    callback clicked();
+    height: 44px; border-radius: 7px;
+    background: root.selected ? Theme.accent.with-alpha(0.14) : pointer.has-hover ? Theme.hover : transparent;
+    border-width: focus.has-focus ? 1px : 0px; border-color: Theme.accent;
+    accessible-role: button; accessible-label: text; accessible-action-default => { root.clicked(); }
+    forward-focus: focus;
+    if root.selected: Rectangle { x: 0px; y: 14px; width: 3px; height: 16px; border-radius: 2px; background: Theme.accent; }
+    HorizontalLayout { padding-left: 15px; padding-right: 12px; spacing: 12px; Icon { text: root.glyph; color: root.selected ? Theme.accent : Theme.muted; } Text { text: root.text; color: root.selected ? Theme.accent : Theme.text; font-size: 13px; font-weight: root.selected ? 600 : 400; vertical-alignment: center; horizontal-stretch: 1; } }
+    focus := FocusScope { key-pressed(event) => { if event.text == " " || event.text == "\n" { root.clicked(); return accept; } return reject; } }
+    pointer := TouchArea { clicked => { focus.focus(); root.clicked(); } }
+}
+
+// 状态文字同时保留颜色与圆点，用户无需只靠颜色区分连接结果。
+export component StatusPill inherits Rectangle {
+    in property <string> text;
+    in property <color> tone: Theme.muted;
+    height: 27px; width: status.preferred-width + 32px; horizontal-stretch: 0;
+    background: tone.with-alpha(0.10); border-radius: 14px;
+    HorizontalLayout { padding-left: 10px; padding-right: 10px; spacing: 6px; alignment: center; VerticalLayout { alignment: center; Rectangle { width: 5px; height: 5px; border-radius: 3px; background: root.tone; } } status := Text { text: root.text; color: root.tone; font-size: 12px; vertical-alignment: center; } }
+}
+
+// 标题栏按钮保留独立命中区域、无障碍名称与键盘操作，关闭按钮沿用 Windows 红色反馈。
+export component WindowButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <bool> close-button;
+    callback clicked();
+    width: 46px; height: 56px;
+    background: pointer.has-hover ? (close-button ? #c42b1c : Theme.hover) : transparent;
+    accessible-role: button; accessible-label: label; accessible-action-default => { root.clicked(); }
+    forward-focus: focus;
+    Icon { text: root.glyph; width: parent.width; height: parent.height; font-size: 10px; color: pointer.has-hover && root.close-button ? white : Theme.text; }
+    focus := FocusScope { key-pressed(event) => { if event.text == " " || event.text == "\n" { root.clicked(); return accept; } return reject; } }
+    pointer := TouchArea { clicked => { focus.focus(); root.clicked(); } }
+}
+
+// 二维色盘负责饱和度、明度，色相条负责色相；数值转换和保存由 Rust 统一处理。
+// 点击或拖动立即预览，方向键提供不依赖鼠标的颜色微调方式。
+export component ColorPalette inherits Rectangle {
+    in property <float> hue;
+    in property <float> saturation;
+    in property <float> value;
+    in property <color> tint;
+    callback picked(float, float, float);
+    min-height: 202px;
+    VerticalLayout {
+        spacing: 12px;
+        spectrum := Rectangle {
+            min-height: 158px; background: root.tint; border-radius: 6px; clip: true;
+            Rectangle { background: @linear-gradient(90deg, white, #ffffff00); }
+            Rectangle { background: @linear-gradient(0deg, black, #00000000); }
+            Rectangle { x: root.saturation * (parent.width - 14px); y: (1 - root.value) * (parent.height - 14px); width: 14px; height: 14px; border-radius: 7px; border-width: 2px; border-color: white; background: Theme.accent; }
+            spectrum-focus := FocusScope {
+                accessible-role: button;
+                accessible-label: "主题色盘，左右调整饱和度，上下调整明度";
+                key-pressed(event) => {
+                    if event.text == Key.LeftArrow { root.picked(root.hue, max(0, root.saturation - 0.01), root.value); return accept; }
+                    if event.text == Key.RightArrow { root.picked(root.hue, min(1, root.saturation + 0.01), root.value); return accept; }
+                    if event.text == Key.UpArrow { root.picked(root.hue, root.saturation, min(1, root.value + 0.01)); return accept; }
+                    if event.text == Key.DownArrow { root.picked(root.hue, root.saturation, max(0, root.value - 0.01)); return accept; }
+                    return reject;
+                }
+            }
+            area := TouchArea {
+                pointer-event(event) => { if event.kind == PointerEventKind.down { spectrum-focus.focus(); root.picked(root.hue, max(0, min(1, self.mouse-x / spectrum.width)), max(0, min(1, 1 - self.mouse-y / spectrum.height))); } }
+                moved => { if self.pressed { root.picked(root.hue, max(0, min(1, self.mouse-x / spectrum.width)), max(0, min(1, 1 - self.mouse-y / spectrum.height))); } }
+            }
+        }
+        // 真实滑杆覆盖在色相渐变上，保留原生拖动、方向键和辅助功能支持。
+        Rectangle {
+            height: 30px;
+            Rectangle { y: 9px; height: 12px; border-radius: 6px; background: @linear-gradient(90deg, #f00 0%, #ff0 16.667%, #0f0 33.333%, #0ff 50%, #00f 66.667%, #f0f 83.333%, #f00 100%); }
+            Slider { width: parent.width; height: parent.height; minimum: 0; maximum: 360; value: root.hue; accessible-label: "主题色色相"; changed(value) => { root.picked(value, root.saturation, root.value); } }
+        }
+    }
+}

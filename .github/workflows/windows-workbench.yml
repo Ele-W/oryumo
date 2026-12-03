@@ -1,6 +1,6 @@
 name: Windows 客户端与配套服务端
 
-# 普通推送和拉取请求生成可下载构建产物，版本标签额外发布预览包供一键更新使用。
+# 普通推送和拉取请求生成可下载构建产物，版本标签发布完整 Release 供一键更新使用。
 on:
   push:
     branches: [master, 'codex/**']
@@ -63,6 +63,7 @@ jobs:
             ~/.cargo/git
             apps/desktop-native/target
           key: windows-rust-1.96-${{ hashFiles('apps/desktop-native/Cargo.lock') }}
+          restore-keys: windows-rust-1.96-
       - name: 验证 Rust 状态、界面与 Go 设备权限
         run: |
           # 测试沿用发布包的目标与静态运行库配置，复用依赖编译结果并验证实际发布模式。
@@ -151,18 +152,21 @@ jobs:
           compression-level: 0
 
   release:
-    name: 发布版本标签的预览包
+    name: 发布客户端与服务端版本
     if: startsWith(github.ref, 'refs/tags/desktop-v')
     needs: [windows-client, server]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           path: release
           merge-multiple: true
-      - name: 生成校验和并发布预览
+      - name: 生成校验和并发布版本
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -170,4 +174,8 @@ jobs:
         run: |
           cd release
           sha256sum Oryumo* > SHA256SUMS.txt
-          gh release create "$TAG" Oryumo* SHA256SUMS.txt --repo "$REPOSITORY" --verify-tag --prerelease --generate-notes
+          if [ -f "../docs/releases/$TAG.md" ]; then
+            gh release create "$TAG" Oryumo* SHA256SUMS.txt --repo "$REPOSITORY" --verify-tag --title "Oryumo ${TAG#desktop-v}" --notes-file "../docs/releases/$TAG.md" --latest
+          else
+            gh release create "$TAG" Oryumo* SHA256SUMS.txt --repo "$REPOSITORY" --verify-tag --generate-notes --latest
+          fi

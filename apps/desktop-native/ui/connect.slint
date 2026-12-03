@@ -1,4 +1,5 @@
-import { Button, CheckBox, ComboBox, LineEdit, ScrollView, TextEdit, Palette } from "std-widgets.slint";
+import { CheckBox, ComboBox, LineEdit, ScrollView, TextEdit, Palette } from "std-widgets.slint";
+import { Theme, Icon, Caption, Title, Panel, Button, PrimaryButton, NavItem, StatusPill, WindowButton, ColorPalette } from "components.slint";
 
 // 窗口模型只包含公开信息，设备令牌不进入 Slint 属性。
 export struct ServerRow { id: string, label: string }
@@ -6,76 +7,32 @@ export struct TunnelRow { id: string, name: string, protocol: string, target: st
 export struct DiagnosticRow { id: string, title: string, status: string, label: string, message: string, duration: string }
 export struct LogRow { time: string, message: string }
 
-// 自绘区域与系统控件共用明暗模式，主题色只影响用户明确可配置的强调元素。
-global Theme {
-    in-out property <bool> dark: false;
-    in-out property <color> accent: #6755d8;
-    in-out property <color> accent-text: #ffffff;
-    out property <color> background: dark ? #111622 : #f4f6fa;
-    out property <color> panel: dark ? #1a2130 : #ffffff;
-    out property <color> text: dark ? #f0f3fa : #17202d;
-    out property <color> muted: dark ? #b8c2d7 : #526078;
-    out property <color> line: dark ? #3f4c62 : #d5dbe7;
-    out property <color> success: dark ? #72d8b0 : #146b46;
-    out property <color> warning: dark ? #ffc18e : #8a4e13;
-}
-component Caption inherits Text { color: Theme.muted; font-size: 12px; overflow: elide; }
-component Title inherits Text { color: Theme.text; font-size: 20px; font-weight: 600; overflow: elide; }
-component Panel inherits Rectangle { background: Theme.panel; border-color: Theme.line; border-width: 1px; border-radius: 10px; }
-
-// 主按钮采用保存的主题色，保留键盘焦点、回车与空格操作以及无障碍按钮角色。
-component PrimaryButton inherits Rectangle {
-    in property <string> text;
-    in property <bool> enabled: true;
-    in property <bool> accented: true;
-    callback clicked();
-    min-height: 34px;
-    min-width: label.preferred-width + 28px;
-    background: !root.enabled ? Theme.line : root.accented ? Theme.accent : Theme.panel;
-    border-radius: 5px;
-    border-width: focus.has-focus ? 2px : 0px;
-    border-color: Theme.text;
-    accessible-role: button;
-    accessible-enabled: root.enabled;
-    accessible-label: root.text;
-    accessible-action-default => { if root.enabled { root.clicked(); } }
-    forward-focus: focus;
-    label := Text { text: root.text; color: root.accented ? Theme.accent-text : Theme.text; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
-    focus := FocusScope {
-        enabled: root.enabled;
-        key-pressed(event) => { if event.text == " " || event.text == "\n" { root.clicked(); return accept; } return reject; }
-    }
-    TouchArea { enabled: root.enabled; clicked => { focus.focus(); root.clicked(); } }
-}
-
-// 每张隧道卡片展示真实目标、公开入口、生效版本与连接工具，暂停和离线时禁用打开。
+// 隧道行将访问地址、目标和生效状态分层，固定右侧连接工具，保留异常说明与 SSH 用户名。
 component TunnelCard inherits Panel {
     in property <TunnelRow> tunnel;
     in property <bool> busy;
     in-out property <int> tool: tunnel.shortcut;
-    // 用户名只用于当前卡片的 SSH 操作，不保存密码或覆盖系统 SSH 设置。
     in-out property <string> ssh-user;
-    callback copy-address();
-    callback diagnose();
-    callback open(string, string);
-    height: (root.tunnel.detail.is-empty ? 142px : 166px) + (root.tool == 2 ? 40px : 0px);
+    callback copy-address(); callback diagnose(); callback open(string, string);
+    height: 148px + (root.tunnel.detail.is-empty ? 0px : 26px) + (root.tool == 2 ? 40px : 0px);
     HorizontalLayout {
-        padding: 16px; spacing: 18px;
+        padding: 18px; spacing: 24px;
         VerticalLayout {
-            spacing: 6px;
-            HorizontalLayout { spacing: 10px; Caption { text: root.tunnel.protocol; color: Theme.accent; min-width: 40px; } Title { text: root.tunnel.name; font-size: 16px; horizontal-stretch: 1; } }
+            spacing: 8px; horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 10px;
+                Rectangle { width: 47px; height: 23px; border-radius: 5px; background: Theme.accent.with-alpha(0.12); Text { text: root.tunnel.protocol; color: Theme.accent; font-size: 11px; font-weight: 600; vertical-alignment: center; horizontal-alignment: center; } }
+                Title { text: root.tunnel.name; font-size: 16px; horizontal-stretch: 1; vertical-alignment: center; }
+            }
             LineEdit { text: root.tunnel.address; read-only: true; accessible-label: "隧道访问地址"; }
-            Caption { text: "本机目标  " + root.tunnel.target; }
-            Caption { text: root.tunnel.version; }
+            HorizontalLayout { spacing: 12px; Caption { text: "目标  " + root.tunnel.target; horizontal-stretch: 1; } Caption { text: root.tunnel.version; } }
             if !root.tunnel.detail.is-empty: Caption { text: root.tunnel.detail; color: Theme.warning; }
         }
         VerticalLayout {
-            width: 230px; spacing: 8px; alignment: center;
+            width: 225px; spacing: 8px; alignment: center;
+            HorizontalLayout { spacing: 10px; StatusPill { text: root.tunnel.state; tone: root.tunnel.ready ? Theme.success : Theme.warning; } Rectangle { horizontal-stretch: 1; } Button { text: "诊断"; enabled: !root.busy; clicked => { root.diagnose(); } } }
             HorizontalLayout {
-                Caption { text: root.tunnel.state; color: root.tunnel.ready ? Theme.success : Theme.warning; vertical-alignment: center; horizontal-stretch: 1; }
-                Button { text: "诊断"; enabled: !root.busy; clicked => { root.diagnose(); } }
-            }
-            HorizontalLayout {
+                spacing: 8px;
                 ComboBox { model: root.tunnel.protocol == "HTTP" ? ["网页"] : ["网页", "远程桌面", "SSH 终端"]; current-index <=> root.tool; enabled: !root.busy; horizontal-stretch: 1; }
                 PrimaryButton { text: "打开"; enabled: !root.busy && root.tunnel.ready; clicked => { root.open(root.tool == 1 ? "rdp" : root.tool == 2 ? "ssh" : "web", root.ssh-user); } }
             }
@@ -88,8 +45,20 @@ component TunnelCard inherits Panel {
 export component ConnectWindow inherits Window {
     title: "Oryumo Connect";
     icon: @image-url("../../../packages/branding/assets/oryumo-mark.png");
-    preferred-width: 1020px; preferred-height: 780px; min-width: 800px; min-height: 620px;
-    background: Theme.background; default-font-size: 14px;
+    // 自绘融合标题栏由系统移动区域接管拖动，边缘缩放继续交给 Windows 后端。
+    no-frame: true; resize-border-width: 5px;
+    preferred-width: 1160px; preferred-height: 800px; min-width: 960px; min-height: 640px;
+    background: Theme.background; default-font-family: "Microsoft YaHei UI"; default-font-size: 13px;
+    in-out property <int> settings-tab;
+    in-out property <float> color-hue;
+    in-out property <float> color-saturation;
+    in-out property <float> color-value;
+    in property <color> color-tint;
+    in property <bool> system-dark;
+    in-out property <bool> native-frame;
+    callback pick-color(float, float, float);
+    callback preview-appearance();
+    callback close-window();
     in-out property <bool> dark <=> Theme.dark;
     in-out property <color> accent <=> Theme.accent;
     in-out property <color> accent-text <=> Theme.accent-text;
@@ -146,6 +115,7 @@ export component ConnectWindow inherits Window {
     callback select-server(int);
     callback save-profile();
     callback connect();
+    // 原生后台读取用户选择的文件并接入，窗口不保存配置中的登记码。
     callback server-action(string);
     callback refresh();
     callback diagnose(string);
@@ -163,76 +133,124 @@ export component ConnectWindow inherits Window {
     // 页面导航返回顶部，避免从诊断底部切换到设置时错过页首配置。
     changed page => { body-scroll.content-y = 0px; body-scroll.content-x = 0px; }
 
-    VerticalLayout {
-        spacing: 0px;
-        Rectangle {
-            height: 66px; background: Theme.panel;
-            HorizontalLayout {
-                padding-left: 24px; padding-right: 24px; spacing: 16px;
-                Image { source: @image-url("../../../packages/branding/assets/oryumo-mark.png"); width: 30px; }
-                Text { text: "Oryumo Connect"; color: Theme.text; font-size: 18px; font-weight: 650; vertical-alignment: center; }
-                ComboBox { model: root.server-labels; current-index: root.selected-server; enabled: !root.busy; horizontal-stretch: 1; max-height: 36px; vertical-stretch: 0; selected => { root.select-server(self.current-index); } }
-                Caption { text: root.online-count + "/" + root.server-count + " 在线"; vertical-alignment: center; }
-                VerticalLayout { alignment: center; Button { text: root.available-version.is-empty ? "检查更新" : "更新至 " + root.available-version; enabled: !root.busy; clicked => { root.update(); } } }
-            }
-        }
-        Rectangle { height: 1px; background: Theme.line; }
-        HorizontalLayout {
-            height: 56px; padding-left: 24px; padding-right: 24px; padding-top: 10px; padding-bottom: 10px; spacing: 12px;
-            PrimaryButton { text: "设备连接"; accented: root.page == 0; clicked => { root.page = 0; } }
-            PrimaryButton { text: "隧道工作台"; accented: root.page == 1; clicked => { root.page = 1; } }
-            PrimaryButton { text: "一键诊断"; accented: root.page == 2; clicked => { root.page = 2; } }
-            PrimaryButton { text: "连接日志"; accented: root.page == 3; clicked => { root.page = 3; } }
-            PrimaryButton { text: "设置"; accented: root.page == 4; clicked => { root.page = 4; } }
-            Rectangle { horizontal-stretch: 1; }
-        }
-        body-scroll := ScrollView {
-            VerticalLayout {
-                alignment: start; padding: 24px; spacing: 16px;
-                HorizontalLayout {
-                    Title { text: root.page == 0 ? "设备连接" : root.page == 1 ? "隧道工作台" : root.page == 2 ? "连接诊断" : root.page == 3 ? "连接日志" : "客户端设置"; horizontal-stretch: 1; vertical-alignment: center; }
-                    Caption { text: root.connected ? "已连接" : root.running ? "正在连接" : root.bound ? "已暂停" : "未接入"; color: root.connected ? Theme.success : Theme.muted; vertical-alignment: center; }
-                    Button { text: "刷新"; enabled: !root.busy; clicked => { root.refresh(); } }
-                }
-
-                // 接入方式保留设备密钥模式，账户与隧道配置继续在服务端管理。
-                if root.page == 0: Panel {
-                    height: connection-layout.min-height;
-                    connection-layout := VerticalLayout {
-                        padding: 24px; spacing: 14px;
-                        Title { text: root.bound ? "当前电脑已接入" : "接入此电脑"; }
-                        Caption { text: root.hostname; }
-                        Caption { text: "服务器  " + root.server; }
-                        Caption { text: "Agent 通道  " + root.bridge; }
-                        if !root.device-id.is-empty: Caption { text: "设备标识  " + root.device-id; }
-                        if !root.local-error.is-empty: Text { text: root.local-error; color: Theme.warning; wrap: word-wrap; }
-                        if !root.bound: VerticalLayout {
-                            spacing: 8px;
-                            Caption { text: "设备密钥"; }
-                            HorizontalLayout {
-                                Rectangle {
-                                    min-height: 35px; border-width: 1px; border-color: Theme.line; border-radius: 5px; background: Theme.background;
-                                    key-input := TextInput { x: 10px; width: parent.width - 20px; height: parent.height; text <=> root.device-key; input-type: root.key-visible ? text : password; color: Theme.text; vertical-alignment: center; accessible-label: "设备密钥"; enabled: !root.busy; }
-                                }
-                                Button { text: root.key-visible ? "隐藏" : "显示"; clicked => { root.key-visible = !root.key-visible; } }
-                            }
-                            Caption { text: "从服务端创建设备并复制密钥，客户端无需账户密码。"; }
-                            PrimaryButton { text: root.busy ? "正在接入…" : "连接此电脑"; enabled: !root.busy && !root.device-key.is-empty; clicked => { root.connect(); } }
+    Rectangle {
+        border-width: 1px; border-color: Theme.line;
+        VerticalLayout {
+            padding: 1px; spacing: 0px;
+            // 品牌、服务器切换和窗口控制共用一层标题栏；空白区域可拖动和双击最大化。
+            Rectangle {
+                height: 56px; background: Theme.panel;
+                WindowMoveArea {
+                    enabled: !root.native-frame;
+                    HorizontalLayout {
+                        spacing: 0px;
+                        Rectangle {
+                            width: 200px;
+                            HorizontalLayout { padding-left: 20px; padding-right: 14px; spacing: 10px; Image { source: @image-url("../../../packages/branding/assets/oryumo-mark.png"); width: 26px; image-fit: contain; } Text { text: "Oryumo"; color: Theme.text; font-family: "Segoe UI"; font-size: 19px; font-weight: 650; vertical-alignment: center; horizontal-stretch: 1; } }
                         }
-                        if root.bound: HorizontalLayout {
-                            spacing: 10px;
-                            PrimaryButton { text: root.running ? "暂停本机连接" : "恢复连接"; enabled: !root.busy; clicked => { root.server-action(root.running ? "pause" : "start"); } }
-                            Button { text: "查看隧道"; clicked => { root.page = 1; } }
-                            Button { text: "一键诊断"; enabled: !root.busy; clicked => { root.diagnose(""); } }
-                            Rectangle { horizontal-stretch: 1; }
+                        Rectangle { width: 1px; height: 24px; background: Theme.line; vertical-stretch: 0; }
+                        HorizontalLayout {
+                            padding-left: 20px; padding-right: 14px; spacing: 12px;
+                            VerticalLayout { alignment: center; ComboBox { model: root.server-labels; current-index: root.selected-server; min-width: 240px; max-width: 320px; height: 34px; enabled: !root.busy; selected => { root.select-server(self.current-index); } } }
+                            Rectangle { horizontal-stretch: 1; TouchArea { double-clicked => { root.maximized = !root.maximized; } } }
+                            VerticalLayout { alignment: center; Button { text: root.available-version.is-empty ? "检查更新" : "更新至 " + root.available-version; enabled: !root.busy; clicked => { root.update(); } } }
                         }
-                        Button { text: "服务器设置"; clicked => { root.page = 4; } }
+                        WindowButton { label: "最小化"; glyph: "\u{E921}"; clicked => { root.minimized = true; } }
+                        WindowButton { label: root.maximized ? "还原窗口" : "最大化"; glyph: root.maximized ? "\u{E923}" : "\u{E922}"; clicked => { root.maximized = !root.maximized; } }
+                        WindowButton { label: "关闭窗口，后台保持连接"; glyph: "\u{E8BB}"; close-button: true; clicked => { root.close-window(); } }
                     }
                 }
-
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            HorizontalLayout {
+                spacing: 0px;
+                Rectangle {
+                    width: 200px; background: Theme.sidebar;
+                    VerticalLayout {
+                        padding: 12px; spacing: 6px;
+                        Caption { text: "工作空间"; height: 32px; vertical-alignment: center; }
+                        NavItem { text: "连接概览"; glyph: "\u{E770}"; selected: root.page == 0; clicked => { root.page = 0; } }
+                        NavItem { text: "隧道工作台"; glyph: "\u{E71B}"; selected: root.page == 1; clicked => { root.page = 1; } }
+                        NavItem { text: "连接诊断"; glyph: "\u{E9D9}"; selected: root.page == 2; clicked => { root.page = 2; } }
+                        NavItem { text: "连接日志"; glyph: "\u{E8A5}"; selected: root.page == 3; clicked => { root.page = 3; } }
+                        Rectangle { height: 16px; }
+                        Button { text: "添加服务器"; glyph: "\u{E710}"; enabled: !root.busy; clicked => { root.select-server(root.server-labels.length - 1); root.page = 0; } }
+                        Rectangle { vertical-stretch: 1; }
+                        Panel {
+                            height: 77px;
+                            VerticalLayout { padding: 14px; spacing: 7px; Text { text: "后台服务"; color: Theme.text; font-size: 12px; font-weight: 600; } Caption { text: root.online-count + " / " + root.server-count + " 台服务器在线"; } }
+                        }
+                        NavItem { text: "偏好设置"; glyph: "\u{E713}"; selected: root.page == 4; clicked => { root.page = 4; } }
+                        Caption { text: "Oryumo Connect · v" + root.version; height: 25px; vertical-alignment: center; }
+                    }
+                }
+                Rectangle { width: 1px; background: Theme.line; }
+                VerticalLayout {
+                    spacing: 0px;
+                    body-scroll := ScrollView {
+                        VerticalLayout {
+                            alignment: start; padding: 28px; spacing: 20px;
+                            HorizontalLayout {
+                                spacing: 14px;
+                                VerticalLayout { spacing: 7px; horizontal-stretch: 1;
+                                    Title { text: root.page == 0 ? "连接概览" : root.page == 1 ? "隧道工作台" : root.page == 2 ? "连接诊断" : root.page == 3 ? "连接日志" : "偏好设置"; font-size: 25px; }
+                                    Caption { text: root.page == 0 ? "这台电脑与服务器之间的连接状态" : root.page == 1 ? "查看公开入口，快速访问你的本机服务" : root.page == 2 ? "逐项检查连接，定位问题所在" : root.page == 3 ? "当前服务器的最近连接记录" : "调整外观、服务器连接和启动方式"; }
+                                }
+                                StatusPill { text: root.connected ? "已连接" : root.running ? "正在连接" : root.bound ? "已暂停" : "未接入"; tone: root.connected ? Theme.success : Theme.muted; vertical-stretch: 0; }
+                                Button { text: "刷新"; glyph: "\u{E72C}"; enabled: !root.busy; vertical-stretch: 0; clicked => { root.refresh(); } }
+                            }
+                            // 设备身份与常用操作分列，敏感密钥仅在未接入时显示输入。
+                            if root.page == 0: Panel {
+                                height: connection-layout.min-height;
+                                connection-layout := VerticalLayout {
+                                    padding: 24px; spacing: 18px;
+                                    HorizontalLayout { spacing: 16px; Icon { text: "\u{E770}"; font-size: 30px; width: 42px; color: Theme.accent; } VerticalLayout { spacing: 6px; Title { text: root.bound ? "这台电脑已接入" : "连接你的第一台电脑"; font-size: 22px; } Caption { text: root.hostname; } } Rectangle { horizontal-stretch: 1; } }
+                                    // 推荐使用服务端导出文件接入，手动密钥方式保留为备用入口。
+                                    HorizontalLayout {
+                                        spacing: 14px;
+                                        Text { text: "在服务端创建设备并导出配置，选择文件即可自动接入。"; color: Theme.muted; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
+                                    }
+                                    Rectangle { height: 1px; background: Theme.line; }
+                                    HorizontalLayout { spacing: 20px;
+                                        VerticalLayout { spacing: 8px; horizontal-stretch: 1; Caption { text: "管理服务器"; } Text { text: root.server; color: Theme.text; font-size: 14px; overflow: elide; } }
+                                        VerticalLayout { spacing: 8px; horizontal-stretch: 1; Caption { text: "Agent 通道"; } Text { text: root.bridge; color: Theme.text; font-size: 14px; overflow: elide; } }
+                                    }
+                                    if !root.device-id.is-empty: Caption { text: "设备  " + root.device-id; }
+                                    if !root.local-error.is-empty: Text { text: root.local-error; color: Theme.warning; wrap: word-wrap; }
+                                    if !root.bound: VerticalLayout {
+                                        spacing: 12px;
+                                        Text { text: "设备密钥"; color: Theme.text; font-weight: 600; }
+                                        HorizontalLayout { spacing: 10px;
+                                            Rectangle { min-height: 38px; border-width: 1px; border-color: Theme.line; border-radius: 6px; background: Theme.background;
+                                                TextInput { x: 12px; width: parent.width - 24px; height: parent.height; text <=> root.device-key; input-type: root.key-visible ? text : password; color: Theme.text; vertical-alignment: center; accessible-label: "设备密钥"; enabled: !root.busy; }
+                                            }
+                                            Button { text: root.key-visible ? "隐藏" : "显示"; clicked => { root.key-visible = !root.key-visible; } }
+                                        }
+                                        Caption { text: "也可手动填写连接配置，再粘贴一次性设备密钥接入。"; }
+                                    }
+                                    HorizontalLayout { spacing: 10px;
+                                        if !root.bound: PrimaryButton { text: root.busy ? "正在接入…" : "连接此电脑"; enabled: !root.busy && !root.device-key.is-empty; clicked => { root.connect(); } }
+                                        if root.bound: PrimaryButton { text: "进入隧道工作台"; clicked => { root.page = 1; } }
+                                        if root.bound: Button { text: root.running ? "暂停连接" : "恢复连接"; enabled: !root.busy; clicked => { root.server-action(root.running ? "pause" : "start"); } }
+                                        Button { text: "连接配置"; clicked => { root.settings-tab = 1; root.page = 4; } }
+                                        Rectangle { horizontal-stretch: 1; }
+                                    }
+                                }
+                            }
                 // 工作台仅展示选中服务器的本机隧道，筛选不改变后台连接。
                 if root.page == 1: VerticalLayout {
-                    spacing: 14px;
+                    spacing: 16px;
+                    Panel {
+                        height: 83px;
+                        HorizontalLayout {
+                            padding: 18px; spacing: 24px;
+                            VerticalLayout { spacing: 4px; Caption { text: "全部隧道"; } Title { text: root.tunnel-count; font-size: 25px; } }
+                            Rectangle { width: 1px; background: Theme.line; }
+                            VerticalLayout { spacing: 4px; Caption { text: "正在运行"; } Title { text: root.running-count; font-size: 25px; color: Theme.success; } }
+                            Rectangle { width: 1px; background: Theme.line; }
+                            VerticalLayout { spacing: 4px; Caption { text: "未运行"; } Title { text: root.tunnel-count - root.running-count; font-size: 25px; } }
+                        }
+                    }
                     HorizontalLayout { Caption { text: "共 " + root.tunnel-count + " 条 · 运行中 " + root.running-count + " 条"; horizontal-stretch: 1; vertical-alignment: center; } PrimaryButton { text: "一键诊断"; enabled: !root.busy; clicked => { root.diagnose(""); } } }
                     if !root.workspace-error.is-empty: Text { text: root.workspace-error + "，已有列表可能不是最新状态。"; color: Theme.warning; wrap: word-wrap; }
                     HorizontalLayout {
@@ -271,19 +289,27 @@ export component ConnectWindow inherits Window {
                     }
                 }
 
-                if root.page == 3: VerticalLayout {
-                    spacing: 10px;
-                    if root.logs.length == 0: Caption { text: "当前服务器暂无连接记录。"; }
-                    for entry in root.logs: Panel { height: log-layout.min-height; log-layout := HorizontalLayout { padding: 14px; spacing: 16px; Caption { text: entry.time; min-width: 130px; } Text { text: entry.message; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; } } }
-                }
-
+                            // 日志使用连续列表而非重复卡片，保留真实时间与完整消息。
+                            if root.page == 3: Panel {
+                                height: logs-layout.min-height;
+                                logs-layout := VerticalLayout {
+                                    padding: 16px; spacing: 0px;
+                                    if root.logs.length == 0: Caption { text: "当前服务器暂无连接记录。"; height: 70px; vertical-alignment: center; }
+                                    for entry in root.logs: Rectangle {
+                                        height: log-row.min-height + 24px;
+                                        log-row := HorizontalLayout { padding-top: 12px; padding-bottom: 12px; spacing: 20px; Caption { text: entry.time; width: 145px; } Text { text: entry.message; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; } }
+                                        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+                                    }
+                                }
+                            }
                 if root.page == 4: VerticalLayout {
-                    spacing: 16px;
-                    if root.legacy-binding: Panel {
+                    spacing: 18px;
+                    HorizontalLayout { spacing: 8px; Button { text: "外观与主题"; accented: root.settings-tab == 0; clicked => { root.settings-tab = 0; } } Button { text: "连接配置"; accented: root.settings-tab == 1; clicked => { root.settings-tab = 1; } } Button { text: "启动选项"; accented: root.settings-tab == 2; clicked => { root.settings-tab = 2; } } Rectangle { horizontal-stretch: 1; } }
+                    if root.legacy-binding && root.settings-tab == 1: Panel {
                         height: legacy-layout.min-height;
                         legacy-layout := VerticalLayout { padding: 20px; spacing: 12px; Title { text: "旧版本设备绑定"; font-size: 17px; } Text { text: "检测到旧版根目录身份。可明确重置这项旧绑定，保留各服务器的独立配置和身份。"; color: Theme.muted; wrap: word-wrap; } Button { text: "重置旧版根目录绑定"; enabled: !root.busy; clicked => { root.confirmation = "reset_legacy"; } } }
                     }
-                    Panel {
+                    if root.settings-tab == 1: Panel {
                         height: settings-layout.min-height;
                         settings-layout := VerticalLayout {
                             padding: 20px; spacing: 10px;
@@ -304,19 +330,46 @@ export component ConnectWindow inherits Window {
                             if root.bound: Caption { text: "已绑定参数只读，更换地址前请先明确移除此项的本机身份。"; }
                         }
                     }
-                    Panel {
+                    if root.settings-tab == 0: Panel {
                         height: appearance-layout.min-height;
                         appearance-layout := VerticalLayout {
-                            padding: 20px; spacing: 12px;
-                            Title { text: "外观"; font-size: 17px; }
+                            padding: 24px; spacing: 20px;
+                            VerticalLayout { spacing: 6px; Title { text: "让工作台更合你的习惯"; font-size: 18px; } Caption { text: "选择外观和主题色，整个窗口实时预览。保存后下次打开仍然生效。"; } }
                             HorizontalLayout {
-                                ComboBox { model: ["跟随系统", "浅色", "深色"]; current-index <=> root.appearance-mode; selected => { root.appearance-dirty = true; } }
-                                LineEdit { text <=> root.accent-input; placeholder-text: "主题色，例如 #6755d8；留空使用默认"; accessible-label: "自定义主题色"; horizontal-stretch: 1; edited => { root.appearance-dirty = true; } }
-                                PrimaryButton { text: "保存外观"; enabled: !root.busy; clicked => { root.save-appearance(); } }
+                                spacing: 10px;
+                                for mode[index] in ["跟随系统", "浅色", "深色"]: Button { text: mode; accented: root.appearance-mode == index; clicked => { root.appearance-mode = index; root.appearance-dirty = true; root.preview-appearance(); } }
+                                Rectangle { horizontal-stretch: 1; }
                             }
+                            Rectangle { height: 1px; background: Theme.line; }
+                            HorizontalLayout {
+                                spacing: 30px;
+                                VerticalLayout {
+                                    spacing: 12px; horizontal-stretch: 1;
+                                    Text { text: "主题色"; color: Theme.text; font-size: 14px; font-weight: 600; }
+                                    ColorPalette { hue: root.color-hue; saturation: root.color-saturation; value: root.color-value; tint: root.color-tint; picked(h, s, v) => { root.pick-color(h, s, v); } }
+                                    Caption { text: "点击或拖动色盘调整颜色，拖动下方滑杆调整色相。"; }
+                                }
+                                VerticalLayout {
+                                    width: 248px; spacing: 14px; alignment: start;
+                                    Caption { text: "当前主题色"; }
+                                    Rectangle { height: 62px; background: Theme.accent; border-radius: 8px; Text { text: root.accent-input.is-empty ? "Oryumo 默认色" : root.accent-input; color: Theme.accent-text; font-size: 17px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; } }
+                                    LineEdit { text <=> root.accent-input; placeholder-text: "#6755d8"; accessible-label: "主题色 HEX 值"; edited => { root.appearance-dirty = true; root.preview-appearance(); } }
+                                    Caption { text: "常用颜色"; }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        for swatch in [{hex: "#6755d8", color: #6755d8}, {hex: "#2678d4", color: #2678d4}, {hex: "#168568", color: #168568}, {hex: "#d17c32", color: #d17c32}, {hex: "#c64d78", color: #c64d78}, {hex: "#64748b", color: #64748b}]: Button {
+                                            min-width: 30px; max-width: 30px; min-height: 30px; max-height: 30px; background: swatch.color; border-width: root.accent-input == swatch.hex ? 3px : 1px; border-color: Theme.text;
+                                            accessible-label: "选择主题色 " + swatch.hex;
+                                            clicked => { root.accent-input = swatch.hex; root.appearance-dirty = true; root.preview-appearance(); }
+                                        }
+                                    }
+                                    Button { text: "恢复默认主题色"; clicked => { root.accent-input = ""; root.appearance-dirty = true; root.preview-appearance(); } }
+                                }
+                            }
+                            HorizontalLayout { spacing: 12px; PrimaryButton { text: root.appearance-dirty ? "保存外观" : "外观已保存"; enabled: !root.busy && root.appearance-dirty; clicked => { root.save-appearance(); } } Caption { text: root.appearance-dirty ? "当前为预览效果，点击保存应用设置" : "外观设置已应用"; vertical-alignment: center; } Rectangle { horizontal-stretch: 1; } }
                         }
                     }
-                    Panel {
+                    if root.settings-tab == 2: Panel {
                         height: startup-layout.min-height;
                         startup-layout := VerticalLayout {
                             padding: 20px; spacing: 12px;
@@ -330,20 +383,21 @@ export component ConnectWindow inherits Window {
                             if root.startup-needs-update: Caption { text: "程序位置已改变，请重新保存自启设置。"; color: Theme.warning; }
                         }
                     }
+                }                        }
+                    }
+                    Rectangle {
+                        height: 43px; background: Theme.panel;
+                        Rectangle { height: 1px; background: Theme.line; }
+                        HorizontalLayout { padding-left: 22px; padding-right: 18px; padding-top: 5px; padding-bottom: 5px; spacing: 12px;
+                            Rectangle { width: 5px; height: 5px; border-radius: 3px; background: root.failed ? Theme.danger : Theme.success; vertical-stretch: 0; }
+                            Caption { text: root.busy && root.feedback.is-empty ? "正在处理…" : !root.feedback.is-empty ? root.feedback : "后台持续运行，关闭窗口不会断开连接"; color: root.failed ? Theme.danger : Theme.muted; vertical-alignment: center; horizontal-stretch: 1; }
+                            Button { text: "停止全部并退出"; enabled: !root.busy; clicked => { root.confirmation = "shutdown"; } }
+                        }
+                    }
                 }
             }
         }
-        Rectangle {
-            min-height: 49px; background: Theme.panel;
-            HorizontalLayout {
-                padding: 12px; spacing: 12px;
-                Text { text: root.busy && root.feedback.is-empty ? "正在处理…" : !root.feedback.is-empty ? root.feedback : "关闭窗口后，各服务器后台继续保持连接"; color: root.failed ? Theme.warning : Theme.muted; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
-                Caption { text: "v" + root.version; vertical-alignment: center; }
-                Button { text: "退出并停止后台"; enabled: !root.busy; clicked => { root.confirmation = "shutdown"; } }
-            }
-        }
     }
-
     // 移除身份、停止所有后台与安装更新都保留明确确认和取消入口。
     if !root.confirmation.is-empty: Rectangle {
         background: #00000088; TouchArea {}
