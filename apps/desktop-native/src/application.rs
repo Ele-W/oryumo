@@ -343,6 +343,14 @@ fn connect_actions(ui: &ConnectWindow, sender: &Sender<Job>) {
 
 /// 系统剪贴板只接收当前界面可见的地址或脱敏报告，不读取原始后台日志文件。
 fn copy(ui: &ConnectWindow, text: String, notice: &str) {
+    // Linux 的剪贴板所有者需要持续响应其他应用，复用窗口本身的图形会话。
+    #[cfg(target_os = "linux")]
+    {
+        ui.invoke_copy_native_text(text.into());
+        ui.set_feedback(notice.into());
+        ui.set_failed(false);
+    }
+    #[cfg(not(target_os = "linux"))]
     match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(text)) {
         Ok(()) => {
             ui.set_feedback(notice.into());

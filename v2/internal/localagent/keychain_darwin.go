@@ -60,6 +60,8 @@ func disableKeychainPrompts() {
 }
 
 func readBinding(dir string) ([]byte, error) {
+	// 桥接进程读取状态时也可能访问钥匙串，避免隐藏窗口等待交互解锁。
+	disableKeychainPrompts()
 	value, err := keychainBinding(dir, 0, nil, false)
 	if errors.Is(err, os.ErrNotExist) {
 		value, err = keychainBinding(dir, 0, nil, true)

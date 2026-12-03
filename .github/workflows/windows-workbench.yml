@@ -145,6 +145,15 @@ jobs:
           workspaces: apps/desktop-native
           shared-key: desktop-${{ matrix.runner }}
           cache-on-failure: true
+      - name: 准备隔离的 macOS 测试钥匙串
+        if: runner.os == 'macOS'
+        run: |
+          # 仅在当前临时运行器上建立可解锁的测试钥匙串。
+          chain="$RUNNER_TEMP/desktop-tests.keychain-db"
+          security create-keychain -p desktop-test "$chain"
+          security unlock-keychain -p desktop-test "$chain"
+          security list-keychains -d user -s "$chain" "$HOME/Library/Keychains/login.keychain-db"
+          security default-keychain -d user -s "$chain"
       - name: 编译并测试当前平台客户端
         run: |
           cargo test --release --locked --manifest-path apps/desktop-native/Cargo.toml --target "$(rustc -vV | awk '/^host:/ {print $2}')"
@@ -160,12 +169,6 @@ jobs:
       - name: 验证 macOS 图形窗口、钥匙串与真实隧道
         if: runner.os == 'macOS'
         run: |
-          # 仅在当前临时运行器上建立可解锁的测试钥匙串。
-          chain="$RUNNER_TEMP/desktop-tests.keychain-db"
-          security create-keychain -p desktop-test "$chain"
-          security unlock-keychain -p desktop-test "$chain"
-          security list-keychains -d user -s "$chain" "$HOME/Library/Keychains/login.keychain-db"
-          security default-keychain -d user -s "$chain"
           python apps/desktop-native/scripts/verify_unix_package.py v2/bin/desktop-native/*.zip
       - name: 构建和挂载验证 macOS 磁盘映像
         if: runner.os == 'macOS'

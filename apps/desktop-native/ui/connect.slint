@@ -108,6 +108,15 @@ export component ConnectWindow inherits Window {
     // 使用 Slint 内置颜色枚举切换系统控件主题，避免 Rust 依赖内部枚举路径。
     callback apply-theme();
     apply-theme => { root.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+    // Linux 由当前图形会话持有剪贴板，请求粘贴时仍可读取复制的地址或报告。
+    // 使用框架的文本控件可同时适配原生 Wayland 和 X11，不抢占输入焦点。
+    clipboard-buffer := TextInput { visible: false; read-only: true; }
+    public function copy-native-text(value: string) {
+        clipboard-buffer.text = value;
+        clipboard-buffer.select-all();
+        clipboard-buffer.copy();
+        clipboard-buffer.text = "";
+    }
     // 页面导航返回顶部，避免从诊断底部切换到设置时错过页首配置。
     changed page => { body-scroll.content-y = 0px; body-scroll.content-x = 0px; }
 
