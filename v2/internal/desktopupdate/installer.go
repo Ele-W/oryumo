@@ -154,12 +154,11 @@ func (s *Staged) Launch(restart, paused bool) error {
 	if err := writeJSON(path, s.plan); err != nil {
 		return err
 	}
-	command := exec.Command(filepath.Join(s.dir, agentName()), "-desktop-apply-update", path)
-	detach(command)
-	if err := command.Start(); err != nil {
+	process, err := startDetached(filepath.Join(s.dir, agentName()), "-desktop-apply-update", path)
+	if err != nil {
 		return errors.New("无法启动更新程序")
 	}
-	command.Process.Release()
+	process.Release()
 	return nil
 }
 
@@ -342,10 +341,7 @@ func (s *Staged) restartAgent() (*os.Process, error) {
 	if s.Paused {
 		args = append(args, "-desktop-paused")
 	}
-	cmd := exec.Command(s.agent(s.Dir), args...)
-	detach(cmd)
-	err := cmd.Start()
-	return cmd.Process, err
+	return startDetached(s.agent(s.Dir), args...)
 }
 
 func (s *Staged) openWindow(marker string) (*os.Process, error) {
@@ -353,10 +349,7 @@ func (s *Staged) openWindow(marker string) (*os.Process, error) {
 	if marker != "" {
 		args = append(args, "--update-ready", marker)
 	}
-	cmd := exec.Command(s.client(s.Dir), args...)
-	detach(cmd)
-	err := cmd.Start()
-	return cmd.Process, err
+	return startDetached(s.client(s.Dir), args...)
 }
 
 func agentPresent(dir string) bool {

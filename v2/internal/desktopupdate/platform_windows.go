@@ -11,11 +11,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Ele-W/oryumo/v2/internal/desktopprocess"
 	"golang.org/x/sys/windows"
 )
 
-func detach(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_BREAKAWAY_FROM_JOB}
+// startDetached 与普通 Agent 共用宿主兼容逻辑，受限作业中也能启动更新辅助程序。
+func startDetached(path string, arguments ...string) (*os.Process, error) {
+	return desktopprocess.StartDetached(path, arguments...)
 }
 
 func hidden(cmd *exec.Cmd) {

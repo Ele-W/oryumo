@@ -51,6 +51,7 @@ jobs:
       - name: 选择项目工具链
         run: rustup override set 1.96.0
       - uses: actions/cache@v4
+        id: rust-cache
         with:
           path: |
             ~/.cargo/registry
@@ -97,6 +98,16 @@ jobs:
             v2/bin/desktop-native/OryumoConnect-windows-x86_64-setup.exe
           if-no-files-found: error
           compression-level: 0
+      # 安装或联调失败也保留已完成的编译结果，修复后无需重新编译全部 Rust 依赖。
+      - name: 保留失败构建的 Rust 缓存
+        if: failure() && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/desktop-native/target
+          key: windows-rust-1.96-${{ hashFiles('apps/desktop-native/Cargo.lock') }}
 
   server:
     name: 配套服务端

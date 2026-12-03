@@ -11,8 +11,16 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func detach(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }
-func hidden(*exec.Cmd)     {}
+// startDetached 保留已有会话隔离方式，由调用者负责等待或释放返回的进程。
+func startDetached(path string, arguments ...string) (*os.Process, error) {
+	cmd := exec.Command(path, arguments...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	return cmd.Process, nil
+}
+func hidden(*exec.Cmd) {}
 
 func processRunning(pid int) bool {
 	err := unix.Kill(pid, 0)
