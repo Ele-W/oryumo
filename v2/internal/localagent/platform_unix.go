@@ -91,7 +91,7 @@ func Call(ctx context.Context, dir string, request Request) (Response, error) {
 	}
 	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", path)
 	if err != nil {
-		return Response{}, errors.New("后台服务尚未启动")
+		return Response{}, ErrBackgroundUnavailable
 	}
 	defer conn.Close()
 	if !sameUser(conn.(*net.UnixConn)) {

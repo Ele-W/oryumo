@@ -15,12 +15,15 @@ import (
 	"github.com/Ele-W/oryumo/v2/internal/domain"
 )
 
+var ErrBackgroundUnavailable = errors.New("后台服务尚未启动")
+
 // Request 不接受可信所有者字段，绑定账户只能通过服务器验证的会话推导。
 type Request struct {
 	Operation      string             `json:"operation"`
 	Profile        desktopnet.Profile `json:"profile"`
 	Proof          desktopnet.Proof   `json:"proof"`
 	EnrollmentCode string             `json:"enrollment_code,omitempty"`
+	ConfirmUpdate  bool               `json:"confirm_update,omitempty"`
 	ConfirmReset   bool               `json:"confirm_reset,omitempty"`
 	TunnelID       string             `json:"tunnel_id,omitempty"`
 }

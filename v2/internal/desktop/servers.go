@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Ele-W/oryumo/v2/internal/desktopipc"
 	"github.com/Ele-W/oryumo/v2/internal/desktopnet"
 	"github.com/Ele-W/oryumo/v2/internal/localagent"
 )
@@ -25,6 +26,7 @@ type serverRecord struct {
 	Name      string             `json:"name"`
 	Profile   desktopnet.Profile `json:"profile"`
 	CreatedAt int64              `json:"created_at"`
+	LoadError error              `json:"-"`
 }
 
 // ServerConnection 汇总单个服务器的真实状态；设备令牌和原始接入密钥从不返回界面。
@@ -67,25 +69,35 @@ func (a *App) readServers() ([]serverRecord, error) {
 		id := strings.TrimPrefix(entry.Name(), "OryumoConnect-")
 		dir, err := a.serverDirectory(id)
 		if err != nil {
-			return nil, err
-		}
-		data, err := os.ReadFile(filepath.Join(dir, "server.json"))
-		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		if err != nil {
-			return nil, errors.New("服务器连接配置无法读取")
+		data, readErr := os.ReadFile(filepath.Join(dir, "server.json"))
+		if errors.Is(readErr, os.ErrNotExist) {
+			continue
 		}
+		fallback := serverRecord{ID: id, Name: "配置异常 · " + id[:6]}
 		var record serverRecord
-		if json.Unmarshal(data, &record) != nil || record.ID != id {
-			return nil, errors.New("服务器连接配置损坏，请恢复备份")
+		switch {
+		case readErr != nil:
+			fallback.LoadError = errors.New("此服务器配置无法读取")
+		case json.Unmarshal(data, &record) != nil || record.ID != id:
+			fallback.LoadError = errors.New("此服务器配置损坏，请恢复这条记录的备份")
+		default:
+			if _, err := desktopnet.Normalize(record.Profile); err != nil {
+				fallback.LoadError = err
+			}
 		}
-		if _, err := desktopnet.Normalize(record.Profile); err != nil {
-			return nil, err
+		if fallback.LoadError != nil {
+			record = fallback
 		}
 		records = append(records, record)
 	}
-	sort.Slice(records, func(i, j int) bool { return records[i].CreatedAt < records[j].CreatedAt })
+	sort.SliceStable(records, func(i, j int) bool {
+		if (records[i].LoadError == nil) != (records[j].LoadError == nil) {
+			return records[i].LoadError == nil
+		}
+		return records[i].CreatedAt < records[j].CreatedAt
+	})
 	return records, nil
 }
 
@@ -122,7 +134,7 @@ func (a *App) findServer(id string) (serverRecord, error) {
 	}
 	for _, record := range records {
 		if record.ID == id {
-			return record, nil
+			return record, record.LoadError
 		}
 	}
 	return serverRecord{}, errors.New("服务器连接配置不存在")
@@ -130,7 +142,6 @@ func (a *App) findServer(id string) (serverRecord, error) {
 
 // ListServers 并发查询各自的命名管道，一个服务器的网络或认证故障不会阻塞其他后台连接。
 func (a *App) ListServers() ([]ServerConnection, error) {
-	// 退出全部后台时先等待已有查询完成，防止轮询把刚停止的后台重新拉起。
 	a.serverLifecycle.RLock()
 	defer a.serverLifecycle.RUnlock()
 	records, err := a.readServers()
@@ -154,17 +165,20 @@ func (a *App) ListServers() ([]ServerConnection, error) {
 	return result, nil
 }
 
-// serverStatus 在退出流程后只查询现存管道，不再自动启动后台；错误中不返回密钥或旧日志。
+// serverStatus reads IPC or stored binding state. It never starts an Agent.
 func (a *App) serverStatus(record serverRecord) (localagent.Status, error) {
-	if !a.serversStopped.Load() {
-		return a.serverApp(record).DeviceAction("status", false)
+	if record.LoadError != nil {
+		return localagent.Status{}, record.LoadError
 	}
 	dir, _ := a.serverDirectory(record.ID)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 350*time.Millisecond)
 	defer cancel()
 	response, err := localagent.Call(ctx, dir, localagent.Request{Operation: "key-status"})
 	if err != nil {
 		bindingErr := localagent.BindingStatus(dir)
+		if bindingErr != nil && !errors.Is(bindingErr, os.ErrNotExist) {
+			return localagent.Status{}, errors.New("本机身份无法读取，请检查安全存储")
+		}
 		return localagent.Status{Bound: bindingErr == nil}, nil
 	}
 	if response.Error != "" {
@@ -205,7 +219,7 @@ func (a *App) CreateServer(name string, profile desktopnet.Profile) (ServerConne
 		return ServerConnection{}, errors.New("当前最多保存 16 个独立服务器连接")
 	}
 	for _, record := range records {
-		if strings.EqualFold(record.Profile.Server, profile.Server) && strings.EqualFold(record.Profile.Bridge, profile.Bridge) {
+		if record.LoadError == nil && strings.EqualFold(record.Profile.Server, profile.Server) && strings.EqualFold(record.Profile.Bridge, profile.Bridge) {
 			return ServerConnection{}, errors.New("此服务器连接已存在，请在已有配置中接入或恢复连接")
 		}
 	}
@@ -303,7 +317,8 @@ func (a *App) StopAllServers(confirm bool) error {
 	}
 	failed := []string{}
 	for _, record := range records {
-		if _, err := a.serverApp(record).DeviceAction("shutdown", false); err != nil {
+		dir, _ := a.serverDirectory(record.ID)
+		if err := desktopipc.StopAgent(dir); err != nil {
 			failed = append(failed, record.Name)
 		}
 	}
@@ -311,12 +326,7 @@ func (a *App) StopAllServers(confirm bool) error {
 		return fmt.Errorf("以下服务器后台尚未确认停止：%s", strings.Join(failed, "、"))
 	}
 	if rootErr == nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-		defer cancel()
-		response, err := localagent.Call(ctx, a.dir, localagent.Request{Operation: "key-shutdown"})
-		if err != nil || response.Error != "" {
-			return errors.New("根目录后台尚未停止，请重试")
-		}
+		return desktopipc.StopAgent(a.dir)
 	}
 	return nil
 }

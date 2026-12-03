@@ -39,20 +39,20 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         "oryumo-agent"
     });
-    if !startup.is_empty() {
-        if startup != "background" && startup != "window" {
-            return Err("自启模式无效".into());
-        }
+    if startup == "background" {
         let mut bridge = Bridge::launch(&agent, state_dir.as_deref())
             .map_err(|error| error.message().to_owned())?;
         bridge
             .call::<()>(json!({"operation":"start_saved"}))
             .map_err(|error| error.message().to_owned())?;
-        if startup == "background" {
-            return Ok(());
-        }
+        return Ok(());
+    }
+    if !startup.is_empty() && startup != "window" {
+        return Err("自启模式无效".into());
     }
     let ui = ConnectWindow::new()?;
+    ui.set_mac_workspace(cfg!(target_os = "macos"));
+    preview_theme(&ui, true);
     crate::window_frame::attach(&ui);
     let (sender, jobs) = mpsc::channel();
     let window = ui.as_weak();
@@ -408,7 +408,14 @@ fn preview_theme(ui: &ConnectWindow, sync_palette: bool) {
     let mode = ui.get_appearance_mode();
     ui.set_dark(mode == 2 || (mode == 0 && ui.get_system_dark()));
     ui.invoke_apply_theme();
-    let Some(color) = colors::parse_hex(ui.get_accent_input().as_str()) else {
+    let accent = ui.get_accent_input();
+    let default = if ui.get_dark() { "#8dc5ec" } else { "#256b9e" };
+    let value = if ui.get_mac_workspace() && accent.trim().is_empty() {
+        default
+    } else {
+        accent.as_str()
+    };
+    let Some(color) = colors::parse_hex(value) else {
         return;
     };
     ui.set_accent(slint::Color::from_argb_encoded(0xff000000 | color));
@@ -488,7 +495,10 @@ fn present(
         .iter()
         .map(|server| {
             let status = &server.status;
-            let label = if status.connected {
+            let needs_attention = !server.error.is_empty();
+            let label = if needs_attention {
+                "需检查"
+            } else if status.connected {
                 "在线"
             } else if status.running {
                 "连接中"
@@ -512,6 +522,7 @@ fn present(
                 status: subtitle.into(),
                 online: status.connected,
                 running: status.running,
+                needs_attention,
             }
         })
         .collect();
@@ -527,6 +538,7 @@ fn present(
             .count() as i32,
     );
     ui.set_server_count(state.servers.len() as i32);
+    ui.set_background_running(state.servers.iter().any(|server| server.status.running));
     let rows: Vec<_> = state
         .tunnels
         .iter()

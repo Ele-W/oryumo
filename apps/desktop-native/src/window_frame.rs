@@ -226,6 +226,25 @@ mod native {
 #[cfg(windows)]
 pub use native::attach;
 
-/// macOS 和 Linux 使用 Slint 的原生窗口移动区域。
-#[cfg(not(windows))]
+/// macOS 原生标题栏与窗口内的外观预览使用同一个主题。
+#[cfg(target_os = "macos")]
+pub fn attach(ui: &crate::application::ConnectWindow) {
+    use slint::ComponentHandle;
+    use slint::winit_030::{WinitWindowAccessor, winit::window::Theme};
+
+    let window = ui.as_weak();
+    ui.on_native_appearance_changed(move || {
+        if let Some(ui) = window.upgrade() {
+            let theme = match ui.get_appearance_mode() {
+                1 => Some(Theme::Light),
+                2 => Some(Theme::Dark),
+                _ => None,
+            };
+            ui.window()
+                .with_winit_window(|native| native.set_theme(theme));
+        }
+    });
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn attach(_: &crate::application::ConnectWindow) {}

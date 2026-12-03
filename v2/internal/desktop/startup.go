@@ -104,13 +104,22 @@ func (a *App) StartSavedServers() error {
 	var wait sync.WaitGroup
 	var failuresMu sync.Mutex
 	var failures []error
+	a.serversStopped.Store(false)
 	for _, record := range records {
+		if record.LoadError != nil {
+			continue
+		}
 		directory, _ := a.serverDirectory(record.ID)
-		if err := localagent.BindingStatus(directory); errors.Is(err, os.ErrNotExist) {
+		if err := localagent.BindingStatus(directory); err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				failuresMu.Lock()
+				failures = append(failures, fmt.Errorf("%s：本机身份无法读取", record.Name))
+				failuresMu.Unlock()
+			}
 			continue
 		}
 		wait.Go(func() {
-			if _, err := a.serverStatus(record); err != nil {
+			if _, err := a.serverApp(record).DeviceAction("status", false); err != nil {
 				failuresMu.Lock()
 				failures = append(failures, fmt.Errorf("%s：%w", record.Name, err))
 				failuresMu.Unlock()

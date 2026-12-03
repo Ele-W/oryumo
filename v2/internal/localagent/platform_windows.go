@@ -134,10 +134,16 @@ func Call(ctx context.Context, dir string, request Request) (Response, error) {
 	}
 	c, err := winio.DialPipeContext(ctx, name)
 	if err != nil {
-		return Response{}, errors.New("后台服务尚未启动")
+		return Response{}, ErrBackgroundUnavailable
 	}
 	defer c.Close()
-	c.SetDeadline(time.Now().Add(30 * time.Second))
+	deadline := time.Now().Add(30 * time.Second)
+	if requested, ok := ctx.Deadline(); ok && requested.Before(deadline) {
+		deadline = requested
+	}
+	if err = c.SetDeadline(deadline); err != nil {
+		return Response{}, err
+	}
 	if err = writePacket(c, request); err != nil {
 		return Response{}, err
 	}

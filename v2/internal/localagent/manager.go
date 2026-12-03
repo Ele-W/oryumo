@@ -87,12 +87,30 @@ func (m *Manager) Handle(req Request) Response {
 	if req.Operation == "key-workspace" || req.Operation == "key-diagnose" {
 		return m.handleWorkbench(req)
 	}
-	m.operation.Lock()
-	defer m.operation.Unlock()
 	if req.Operation == "presence" {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		return Response{Status: Status{Bound: m.bound != nil || m.loadError != ""}}
+	}
+	m.operation.Lock()
+	defer m.operation.Unlock()
+	if req.Operation == "upgrade-shutdown" {
+		// 同用户受限管道只交接进程生命周期。旧账户身份及其操作权限仍由既有绑定保护。
+		if !req.ConfirmUpdate {
+			return Response{Error: "请先确认安装更新"}
+		}
+		m.mu.Lock()
+		status := Status{Bound: m.bound != nil, Running: m.running}
+		loadError := m.loadError
+		m.mu.Unlock()
+		if loadError != "" {
+			return Response{Error: loadError}
+		}
+		if err := m.stop(); err != nil {
+			return Response{Error: err.Error()}
+		}
+		go func() { time.Sleep(150 * time.Millisecond); m.shutdown() }()
+		return Response{Status: status}
 	}
 	if req.Operation == "reset" {
 		if !req.ConfirmReset {

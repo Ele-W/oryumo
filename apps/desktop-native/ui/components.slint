@@ -3,16 +3,18 @@ import { Slider } from "std-widgets.slint";
 // 所有页面共用同一套中性色与强调色；明暗切换和色盘预览只修改这些令牌。
 export global Theme {
     in-out property <bool> dark: false;
+    in-out property <bool> mac-workspace: false;
     in-out property <color> accent: #6755d8;
     in-out property <color> accent-ink: #6755d8;
     in-out property <color> accent-text: #ffffff;
-    out property <color> background: dark ? #1b1921 : #fbf9f8;
-    out property <color> sidebar: dark ? #201d26 : #f7f4f5;
-    out property <color> panel: dark ? #27242d : #fffefd;
-    out property <color> hover: dark ? #332f3b : #efebef;
-    out property <color> text: dark ? #f5f1f6 : #27232b;
-    out property <color> muted: dark ? #bcb5c2 : #665e6b;
-    out property <color> line: dark ? #403b48 : #e3dfe4;
+    out property <color> background: mac-workspace ? (dark ? #142132 : #f3f8fc) : (dark ? #1b1921 : #fbf9f8);
+    out property <color> sidebar: mac-workspace ? (dark ? #18293b : #e9f3f9) : (dark ? #201d26 : #f7f4f5);
+    out property <color> toolbar: mac-workspace ? (dark ? #1a2b40 : #edf5fb) : background;
+    out property <color> panel: mac-workspace ? (dark ? #1c2d42 : #ffffff) : (dark ? #27242d : #fffefd);
+    out property <color> hover: mac-workspace ? (dark ? #263b51 : #deeef6) : (dark ? #332f3b : #efebef);
+    out property <color> text: mac-workspace ? (dark ? #edf6fc : #182d45) : (dark ? #f5f1f6 : #27232b);
+    out property <color> muted: mac-workspace ? (dark ? #acbfd1 : #516981) : (dark ? #bcb5c2 : #665e6b);
+    out property <color> line: mac-workspace ? (dark ? #324961 : #d2e2ec) : (dark ? #403b48 : #e3dfe4);
     out property <color> success: dark ? #76d9b2 : #167650;
     out property <color> warning: dark ? #efbc78 : #99611f;
     out property <color> danger: dark ? #f58e97 : #bc394c;
@@ -29,7 +31,7 @@ export component Icon inherits Rectangle {
 }
 export component Caption inherits Text { color: Theme.muted; font-size: 12px; overflow: elide; }
 export component Title inherits Text { color: Theme.text; font-size: 22px; font-weight: 650; overflow: elide; }
-export component Panel inherits Rectangle { background: Theme.panel; border-color: Theme.line; border-width: 1px; border-radius: 13px; }
+export component Panel inherits Rectangle { background: Theme.panel; border-color: Theme.line; border-width: 1px; border-radius: Theme.mac-workspace ? 14px : 13px; }
 
 // 基础按钮统一悬停、按下、键盘焦点和禁用反馈，避免系统控件与品牌按钮色彩冲突。
 export component Button inherits Rectangle {
@@ -42,7 +44,7 @@ export component Button inherits Rectangle {
     min-width: label.preferred-width + (glyph.width == 0 ? 28px : 54px);
     opacity: enabled ? 1 : 0.45;
     background: root.accented ? (pointer.pressed ? Theme.accent.darker(0.15) : pointer.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : pointer.has-hover ? Theme.hover : Theme.panel;
-    border-radius: 8px;
+    border-radius: Theme.mac-workspace ? 9px : 8px;
     border-width: 1px;
     border-color: focus.has-focus ? Theme.accent-ink : root.accented ? Theme.accent-ink.with-alpha(0.45) : Theme.line;
     accessible-role: button;
@@ -74,9 +76,11 @@ export component NavItem inherits Rectangle {
     callback clicked();
     height: root.subtitle.is-empty ? 40px : 54px;
     min-width: tab ? label.preferred-width + 34px : 0px;
-    border-radius: 9px;
+    border-radius: Theme.mac-workspace ? 8px : 9px;
     opacity: enabled ? 1 : 0.5;
-    background: selected && !header-tab ? Theme.accent.with-alpha(0.15) : pointer.has-hover ? Theme.hover : transparent;
+    background: selected && (!header-tab || Theme.mac-workspace)
+        ? Theme.accent.with-alpha(Theme.mac-workspace ? (Theme.dark ? 0.23 : 0.12) : 0.15)
+        : pointer.has-hover ? Theme.hover : transparent;
     border-width: focus.has-focus ? 1px : 0px;
     border-color: Theme.accent;
     accessible-role: button;
@@ -94,14 +98,16 @@ export component NavItem inherits Rectangle {
         VerticalLayout {
             alignment: center; spacing: 2px;
             label := Text {
-                text: root.text; color: Theme.text; font-size: root.tab ? 15px : 14px;
+                text: root.text;
+                color: Theme.mac-workspace && root.selected ? Theme.accent-ink : Theme.text;
+                font-size: Theme.mac-workspace ? 13px : root.tab ? 15px : 14px;
                 font-weight: root.selected ? 650 : 500; overflow: elide;
                 horizontal-alignment: root.tab ? center : left;
             }
             if !root.subtitle.is-empty: Caption { text: root.subtitle; font-size: 11px; }
         }
     }
-    if root.selected && root.tab: Rectangle {
+    if root.selected && root.tab && !Theme.mac-workspace: Rectangle {
         width: root.header-tab ? 26px : parent.width - 28px; height: 3px;
         x: (parent.width - self.width) / 2; y: parent.height - self.height;
         border-radius: 2px; background: Theme.accent-ink;
@@ -117,9 +123,10 @@ export component NavItem inherits Rectangle {
 export component IconTile inherits Rectangle {
     in property <image> glyph;
     in property <color> tone: Theme.accent-ink;
-    width: 44px; height: 44px; vertical-stretch: 0; border-radius: 11px;
+    width: Theme.mac-workspace ? 36px : 44px;
+    height: self.width; vertical-stretch: 0; border-radius: Theme.mac-workspace ? 9px : 11px;
     background: root.tone.with-alpha(Theme.dark ? 0.22 : 0.13);
-    Icon { glyph: root.glyph; width: parent.width; height: parent.height; icon-size: 23px; tone: root.tone; }
+    Icon { glyph: root.glyph; width: parent.width; height: parent.height; icon-size: Theme.mac-workspace ? 18px : 23px; tone: root.tone; }
 }
 
 // 为设置、日志与诊断卡片提供一致的标题和说明排版，长说明允许换行。
@@ -127,7 +134,7 @@ export component SectionHeading inherits HorizontalLayout {
     in property <image> glyph;
     in property <string> heading;
     in property <string> description;
-    spacing: 14px;
+    spacing: Theme.mac-workspace ? 11px : 14px;
     IconTile { glyph: root.glyph; }
     VerticalLayout {
         alignment: center; spacing: 3px; horizontal-stretch: 1;

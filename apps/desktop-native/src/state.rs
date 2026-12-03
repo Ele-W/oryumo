@@ -261,6 +261,7 @@ impl Workspace {
                 self.appearance = bridge.call(json!({"operation":"appearance"}))?;
                 self.startup = bridge.call(json!({"operation":"startup"}))?;
                 self.system_dark = bridge.call(json!({"operation":"system_dark"}))?;
+                let restart_error = bridge.call::<()>(json!({"operation":"start_saved"})).err();
                 self.refresh(bridge)?;
                 // 首屏就绪不等待远端隧道请求，避免弱网拖住更新器的窗口启动确认。
                 if let Some(server) = self.servers.first() {
@@ -269,6 +270,12 @@ impl Workspace {
                     self.local = server.status.clone();
                 }
                 changes.notice = boot.update.message;
+                if let Some(error) = restart_error
+                    && changes.notice.is_empty()
+                {
+                    changes.notice = error.message().into();
+                    changes.failed = true;
+                }
                 if boot.update.failed && changes.notice.is_empty() {
                     changes.notice = "上次更新未完成，请检查更新记录".into();
                 }
@@ -442,7 +449,9 @@ impl Workspace {
             if !server.error.is_empty() {
                 self.local.error = server.error.clone();
             }
-            if self.local.bound && !self.local.different_account {
+            // A stored identity does not mean a live Agent answered the query.
+            if self.local.bound && !self.local.different_account && !self.local.device_id.is_empty()
+            {
                 match bridge.call::<DeviceWorkspace>(
                     json!({"operation":"workspace","server_id":self.selected}),
                 ) {

@@ -1,7 +1,6 @@
 package desktop
 
 import (
-	"context"
 	"errors"
 	"sync"
 	"time"
@@ -92,10 +91,8 @@ func (u *updateSession) install(a *App, want string) error {
 	if err = stage.Launch(restart, paused); err != nil {
 		stage.Clean()
 		// 多服务器由窗口启动时逐项恢复，交接失败则在旧窗口恢复各自的暂停或运行状态。
-		if records, readErr := a.readServers(); readErr == nil && len(records) > 0 {
-			a.serversStopped.Store(false)
-			_ = a.StartSavedServers()
-		}
+		a.serversStopped.Store(false)
+		_ = a.StartSavedServers()
 		if restart {
 			installed.Resume(paused)
 		}
@@ -109,48 +106,28 @@ func (u *updateSession) install(a *App, want string) error {
 	return nil
 }
 
-// Updating a running service uses the same bound-account proof as the
-// explicit "stop background" action.
+// stopForUpdate operates on existing local agents after the user confirms
+// installation. It does not require a management login or revoke any identity.
 func (a *App) stopForUpdate() (restart, paused bool, err error) {
-	// 密钥多服务器模式不需要账户登录；逐项记录暂停状态，并等实际进程退出以释放 EXE。
-	if records, readErr := a.readServers(); readErr != nil {
-		return false, false, readErr
-	} else if len(records) > 0 {
-		cleanup, err := desktopipc.PreservePaused(a.dir)
-		if err != nil {
-			return false, false, err
-		}
-		if err = a.StopAllServers(true); err == nil {
-			err = desktopipc.StopAgents(a.dir)
-		}
-		if err != nil {
-			a.serversStopped.Store(false)
-			_ = a.StartSavedServers()
-			cleanup()
-			return false, false, err
-		}
-		// 新版窗口启动后通过列表恢复各服务器，不启动空的根目录 Agent。
-		return false, false, nil
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 350*time.Millisecond)
-	defer cancel()
-	_, presenceErr := localagent.Call(ctx, a.dir, localagent.Request{Operation: "presence"})
-	if presenceErr != nil {
-		return false, false, nil
-	}
-	if a.client == nil {
-		return false, false, errors.New("后台正在运行，请登录当前绑定账户后更新")
-	}
-	current, err := a.call("status", "")
+	a.serverLifecycle.Lock()
+	cleanup, err := desktopipc.PreservePaused(a.dir)
 	if err != nil {
+		a.serverLifecycle.Unlock()
 		return false, false, err
 	}
-	if current.DifferentAccount {
-		return false, false, errors.New("请由当前绑定账户安装更新")
+
+	a.serversStopped.Store(true)
+	var root localagent.Status
+	if err = desktopipc.StopChildAgents(a.dir); err == nil {
+		root, err = desktopipc.StopRootForUpdate(a.dir)
 	}
-	_, err = a.call("shutdown", "")
-	return err == nil, !current.Running, err
+	a.serverLifecycle.Unlock()
+
+	if err != nil {
+		a.serversStopped.Store(false)
+		_ = a.StartSavedServers()
+		cleanup()
+		return false, false, err
+	}
+	return root.Bound, root.Bound && !root.Running, nil
 }
