@@ -2,7 +2,7 @@
 
 2026-11-25 开始按已提交的[架构与交互设计](../docs/superpowers/specs/2026-11-24-oryumo-v2-design.md)实施。当前已打通**账户登录 → 设备登记 → 真实 Agent → 创建 TCP/HTTP → 应用回执 → 访问 → 暂停/恢复**，并提供配置历史、配额和脱敏活动记录。
 
-配置保存和实际生效仍分别追踪；只有设备目标探测成功并完成公开监听后才显示“运行中”。Windows 桌面已有[开发预览实现](../apps/desktop/README.md)，当前原生窗口与后台权限模型已落地，完整交互及性能预算尚未验收；macOS、托盘和安装器仍未完成。引擎操作与验收见 [TCP/HTTP 实际穿透里程碑](../docs/v2/engine-milestone.md)。
+配置保存和实际生效仍分别追踪；只有设备目标探测成功并完成公开监听后才显示“运行中”。[Rust + Slint 桌面预览](../apps/desktop-native/README.md)支持 macOS / Windows，窗口与独立 Go Agent 分开运行。托盘、安装器和双平台性能验收尚未完成。引擎操作与验收见 [TCP/HTTP 实际穿透里程碑](../docs/v2/engine-milestone.md)。
 
 ## 目录与构建边界
 

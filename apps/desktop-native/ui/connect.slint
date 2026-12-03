@@ -1,0 +1,425 @@
+import { Button, CheckBox, ComboBox, LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
+
+export struct TunnelRow {
+    id: string,
+    name: string,
+    protocol: string,
+    target: string,
+    address: string,
+    state: string,
+    detail: string,
+    enabled: bool,
+    ready: bool,
+    revoked: bool,
+}
+
+component Caption inherits Text {
+    color: #aeb9d0;
+    font-size: 13px;
+    overflow: elide;
+}
+
+component Title inherits Text {
+    color: #f2f5ff;
+    font-size: 22px;
+    font-weight: 650;
+    overflow: elide;
+}
+
+component Panel inherits Rectangle {
+    background: #181e2b;
+    border-color: #30394f;
+    border-width: 1px;
+    border-radius: 12px;
+}
+
+component TunnelCard inherits Panel {
+    in property <TunnelRow> tunnel;
+    in property <bool> busy;
+    callback toggle();
+    callback copy-address();
+    height: 98px;
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 14px;
+        VerticalLayout {
+            spacing: 4px;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 9px;
+                Caption { text: root.tunnel.protocol; color: #9faeff; }
+                Title { text: root.tunnel.name; font-size: 16px; horizontal-stretch: 1; }
+            }
+            LineEdit { text: root.tunnel.address; read-only: true; accessible-label: "访问地址"; }
+            Caption {
+                text: root.tunnel.detail.is-empty ? "目标  " + root.tunnel.target : root.tunnel.detail;
+                color: root.tunnel.detail.is-empty ? #aeb9d0 : #ffc18e;
+            }
+        }
+        Text {
+            text: root.tunnel.state;
+            color: root.tunnel.ready ? #82ddbb : #aeb9d0;
+            vertical-alignment: center;
+            font-size: 13px;
+            width: 98px;
+        }
+        VerticalLayout {
+            width: 74px;
+            alignment: center;
+            spacing: 6px;
+            Button { text: "复制地址"; clicked => { root.copy-address(); } }
+            Button {
+                text: root.tunnel.enabled ? "暂停" : "启用";
+                enabled: !root.busy && !root.tunnel.revoked;
+                clicked => { root.toggle(); }
+            }
+        }
+    }
+}
+
+export component ConnectWindow inherits Window {
+    title: "Oryumo Connect";
+    icon: @image-url("../../../packages/branding/assets/oryumo-mark.png");
+    preferred-width: 970px;
+    preferred-height: 710px;
+    min-width: 780px;
+    min-height: 620px;
+    background: #111622;
+    default-font-size: 14px;
+
+    in-out property <string> server: "http://127.0.0.1:8090";
+    in-out property <string> bridge: "127.0.0.1:8025";
+    in-out property <string> ca;
+    in-out property <bool> insecure-loopback: true;
+    in-out property <string> username;
+    in-out property <string> password;
+    in-out property <string> device-name;
+    in-out property <string> tunnel-name;
+    in-out property <string> target;
+    in-out property <string> endpoint;
+    in-out property <bool> is-http;
+    in-out property <bool> advanced;
+    in-out property <bool> creating;
+    in-out property <string> confirmation;
+
+    in property <bool> busy;
+    in property <string> version;
+    in property <string> available-version;
+    in property <bool> polling;
+    in property <bool> signed-in;
+    in property <string> account;
+    in property <bool> bound;
+    in property <bool> mismatch;
+    in property <bool> connected;
+    in property <bool> running;
+    in property <string> port-range;
+    in property <string> first-port;
+    in property <bool> http-available;
+    in property <[TunnelRow]> tunnels;
+    in property <string> feedback;
+    in property <bool> failed;
+    in property <string> local-error;
+    property <bool> login-ready: !root.busy && !root.username.is-empty && !root.password.is-empty && !root.server.is-empty && !root.bridge.is-empty;
+
+    callback login();
+    callback update();
+    callback refresh();
+    callback bind();
+    callback local(string);
+    callback create-tunnel();
+    callback toggle(string);
+    callback copy-address(string);
+    callback logout();
+
+    VerticalLayout {
+        spacing: 0px;
+        Rectangle {
+            height: 64px;
+            background: #151a27;
+            HorizontalLayout {
+                padding-left: 28px;
+                padding-right: 28px;
+                spacing: 12px;
+                Image { source: @image-url("../../../packages/branding/assets/oryumo-mark.png"); width: 30px; }
+                Text {
+                    text: "Oryumo Connect";
+                    color: #eef1fe;
+                    font-weight: 650;
+                    font-size: 19px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                if !root.version.is-empty: Caption {
+                    text: "v" + root.version;
+                    vertical-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: root.available-version.is-empty ? "检查更新" : "更新至 " + root.available-version;
+                        primary: !root.available-version.is-empty;
+                        enabled: !root.busy;
+                        clicked => { root.update(); }
+                    }
+                }
+                if root.signed-in: Caption {
+                    text: root.account;
+                    vertical-alignment: center;
+                }
+                if root.signed-in: VerticalLayout {
+                    alignment: center;
+                    Button { text: "退出登录"; enabled: !root.busy; clicked => { root.logout(); } }
+                }
+            }
+        }
+
+        if !root.signed-in: ScrollView {
+            VerticalLayout {
+                alignment: center;
+                padding: 22px;
+                HorizontalLayout {
+                    alignment: center;
+                    Panel {
+                        preferred-width: 476px;
+                        horizontal-stretch: 0;
+                        height: login-layout.min-height;
+                        login-layout := VerticalLayout {
+                            padding: 24px;
+                            spacing: 8px;
+                            Title { text: "登录服务器"; }
+                            Rectangle { height: 5px; }
+                            Caption { text: "管理面地址"; }
+                            LineEdit {
+                                text <=> root.server;
+                                accessible-label: "管理面地址";
+                                enabled: !root.busy;
+                                edited(value) => { if value.starts-with("https://") { root.insecure-loopback = false; } }
+                            }
+                            Caption { text: "Agent 地址"; }
+                            LineEdit { text <=> root.bridge; accessible-label: "Agent 地址"; placeholder-text: "host:8025"; enabled: !root.busy; }
+                            Caption { text: "用户名"; }
+                            LineEdit { text <=> root.username; accessible-label: "用户名"; enabled: !root.busy; }
+                            Caption { text: "密码"; }
+                            Rectangle {
+                                height: 33px;
+                                border-radius: 4px;
+                                border-width: 1px;
+                                border-color: password-input.has-focus ? #9faeff : #4d566e;
+                                background: #222938;
+                                password-input := TextInput {
+                                    x: 12px;
+                                    width: parent.width - 24px;
+                                    height: parent.height;
+                                    vertical-alignment: center;
+                                    text <=> root.password;
+                                    color: #eef1fe;
+                                    input-type: InputType.password;
+                                    accessible-label: "密码";
+                                    enabled: !root.busy;
+                                    accepted => { if root.login-ready { root.login(); } }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Button {
+                                    text: root.advanced ? "收起高级设置" : "高级设置";
+                                    enabled: !root.busy;
+                                    clicked => { root.advanced = !root.advanced; }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                Button {
+                                    text: "登录";
+                                    primary: true;
+                                    enabled: root.login-ready;
+                                    min-width: 105px;
+                                    clicked => { root.login(); }
+                                }
+                            }
+                            if root.advanced: CheckBox {
+                                text: "允许本机回环明文连接";
+                                checked <=> root.insecure-loopback;
+                                enabled: !root.busy;
+                            }
+                            if root.advanced: TextEdit {
+                                text <=> root.ca;
+                                placeholder-text: "私有 CA 证书（PEM，可选）";
+                                accessible-label: "私有 CA 证书";
+                                height: 76px;
+                                enabled: !root.busy;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.signed-in: ScrollView {
+            VerticalLayout {
+                alignment: start;
+                padding: 24px;
+                spacing: 15px;
+                Panel {
+                    height: device-layout.min-height;
+                    device-layout := VerticalLayout {
+                        padding: 16px;
+                        spacing: 9px;
+                        HorizontalLayout {
+                            height: 34px;
+                            spacing: 12px;
+                            Title { text: "当前设备"; horizontal-stretch: 1; vertical-alignment: center; }
+                            Caption {
+                                text: root.mismatch ? "已绑定其他账户" :
+                                    root.connected ? "已连接" : root.running ? "连接中" : root.bound ? "已暂停" : "尚未接入";
+                                color: root.connected ? #82ddbb : #aeb9d0;
+                                vertical-alignment: center;
+                            }
+                            Button { text: "刷新"; enabled: !root.busy; clicked => { root.refresh(); } }
+                        }
+                        Caption { text: root.server; }
+                        if root.mismatch: HorizontalLayout {
+                            height: 34px;
+                            Caption { text: "由原账户解除绑定，或执行本地重置。"; horizontal-stretch: 1; vertical-alignment: center; }
+                            Button { text: "本地重置"; enabled: !root.busy; clicked => { root.confirmation = "reset"; } }
+                        }
+                        if !root.bound && !root.mismatch: HorizontalLayout {
+                            height: 34px;
+                            spacing: 8px;
+                            LineEdit {
+                                text <=> root.device-name;
+                                placeholder-text: "本机设备名称";
+                                accessible-label: "本机设备名称";
+                                enabled: !root.busy;
+                            }
+                            Button {
+                                text: "接入此电脑";
+                                primary: true;
+                                enabled: !root.busy && !root.device-name.is-empty;
+                                clicked => { root.bind(); }
+                            }
+                        }
+                        if root.bound && !root.mismatch: HorizontalLayout {
+                            height: 34px;
+                            spacing: 8px;
+                            Button {
+                                text: root.running ? "暂停本机连接" : "重新连接";
+                                enabled: !root.busy;
+                                clicked => { root.local(root.running ? "pause" : "start"); }
+                            }
+                            Button { text: "解除设备"; enabled: !root.busy; clicked => { root.confirmation = "detach"; } }
+                            Button { text: "退出并停止后台"; enabled: !root.busy; clicked => { root.confirmation = "shutdown"; } }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        if !root.local-error.is-empty: Caption { text: root.local-error; color: #ffc18e; }
+                    }
+                }
+                if root.bound && !root.mismatch: HorizontalLayout {
+                    height: 34px;
+                    Title { text: "本机隧道"; horizontal-stretch: 1; vertical-alignment: center; }
+                    Button {
+                        text: root.creating ? "收起" : "新建隧道";
+                        primary: !root.creating;
+                        enabled: !root.busy;
+                        clicked => {
+                            root.creating = !root.creating;
+                            if root.creating && root.endpoint.is-empty && !root.is-http { root.endpoint = root.first-port; }
+                        }
+                    }
+                }
+                if root.bound && !root.mismatch && root.creating: Panel {
+                    height: create-layout.min-height;
+                    create-layout := VerticalLayout {
+                        padding: 15px;
+                        spacing: 8px;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            LineEdit { text <=> root.tunnel-name; placeholder-text: "隧道名称"; accessible-label: "隧道名称"; enabled: !root.busy; }
+                            LineEdit { text <=> root.target; placeholder-text: "本地目标，例如 127.0.0.1:3000"; accessible-label: "本地目标"; enabled: !root.busy; }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            ComboBox {
+                                model: root.http-available ? ["TCP", "HTTP"] : ["TCP"];
+                                current-index: root.is-http ? 1 : 0;
+                                selected => {
+                                    root.is-http = self.current-index == 1;
+                                    root.endpoint = root.is-http ? "" : root.first-port;
+                                }
+                                enabled: !root.busy;
+                                min-width: 85px;
+                            }
+                            LineEdit {
+                                text <=> root.endpoint;
+                                placeholder-text: root.is-http ? "平台子域名" : "公开端口  " + root.port-range;
+                                accessible-label: root.is-http ? "平台子域名" : "公开端口";
+                                enabled: !root.busy;
+                            }
+                            Button {
+                                text: "保存配置";
+                                primary: true;
+                                enabled: !root.busy && !root.tunnel-name.is-empty && !root.target.is-empty && !root.endpoint.is-empty;
+                                clicked => { root.create-tunnel(); }
+                            }
+                        }
+                    }
+                }
+                if root.bound && !root.mismatch && root.tunnels.length == 0 && !root.creating: Caption { text: "当前设备暂无隧道。"; }
+                for row in root.tunnels: TunnelCard {
+                    tunnel: row;
+                    busy: root.busy;
+                    toggle => { root.toggle(row.id); }
+                    copy-address => { root.copy-address(row.address); }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 35px;
+            background: #151a27;
+            HorizontalLayout {
+                padding-left: 24px;
+                padding-right: 24px;
+                Caption {
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    color: root.failed ? #ffc18e : #aeb9d0;
+                    text: root.busy && root.feedback.is-empty ? "正在处理…" : !root.feedback.is-empty ? root.feedback : root.bound && !root.mismatch ? "关窗后后台继续保持连接" : "";
+                }
+            }
+        }
+    }
+
+    if !root.confirmation.is-empty: Rectangle {
+        background: #080b16b8;
+        TouchArea {}
+        Panel {
+            width: 430px;
+            height: confirm-layout.min-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            confirm-layout := VerticalLayout {
+                padding: 22px;
+                spacing: 14px;
+                Title { text: root.confirmation == "reset" ? "重置本机设备" : root.confirmation == "detach" ? "解除设备" : "退出并停止后台"; }
+                Text {
+                    text: root.confirmation == "reset" ? "本机连接将停止，已保存的本机凭据将删除。" :
+                        root.confirmation == "detach" ? "服务端设备凭据将撤销，本机隧道将断开。" : "当前设备的所有连接将关闭。";
+                    color: #aeb9d0;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button { text: "取消"; clicked => { root.confirmation = ""; } }
+                    Button {
+                        text: "确认";
+                        primary: true;
+                        clicked => {
+                            root.local(root.confirmation);
+                            root.confirmation = "";
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

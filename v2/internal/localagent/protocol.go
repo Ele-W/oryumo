@@ -1,11 +1,15 @@
-// Package localagent 管理单 OS 用户的后台 Agent；命名管道与账户证明共同构成本机权限边界。
+// Package localagent 管理单 OS 用户的后台 Agent；本机 IPC 与账户证明共同构成本机权限边界。
 package localagent
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
+	"sync"
+	"time"
 
 	"github.com/Ele-W/oryumo/v2/internal/desktopnet"
 )
@@ -76,3 +80,38 @@ func readPacket(r io.Reader, value any) error {
 	}
 	return json.Unmarshal(b, value)
 }
+
+// serve limits concurrent IPC connections and waits for an in-flight response on shutdown.
+func serve(ctx context.Context, listener net.Listener, manager *Manager) error {
+	stop := context.AfterFunc(ctx, func() { listener.Close() })
+	defer stop()
+	var pending sync.WaitGroup
+	defer pending.Wait()
+	slots := make(chan struct{}, 16)
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		select {
+		case slots <- struct{}{}:
+			pending.Go(func() {
+				defer func() { <-slots }()
+				defer conn.Close()
+				conn.SetDeadline(time.Now().Add(30 * time.Second))
+				var req Request
+				if readPacket(conn, &req) == nil {
+					writePacket(conn, manager.Handle(req))
+				}
+			})
+		default:
+			conn.Close()
+		}
+	}
+}
+
+// PrepareDirectory applies the same per-user directory protection before the window writes its public profile.
+func PrepareDirectory(dir string) error { return secureDirectory(dir) }

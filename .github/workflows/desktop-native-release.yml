@@ -1,0 +1,58 @@
+name: Desktop preview release
+
+on:
+  push:
+    tags:
+      - 'desktop-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    strategy:
+      matrix:
+        include:
+          - runner: macos-15
+            artifact: OryumoConnect-macos-aarch64.zip
+          - runner: windows-2025
+            artifact: OryumoConnect-windows-x86_64.zip
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: v2/go.mod
+          cache-dependency-path: v2/go.sum
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: rustup update stable
+      - run: cargo check --locked --manifest-path apps/desktop-native/Cargo.toml
+      - run: go -C v2 test ./...
+      - run: python apps/desktop-native/scripts/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: v2/bin/desktop-native/${{ matrix.artifact }}
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: bundle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Publish both checked desktop assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" "release/OryumoConnect-macos-aarch64.zip" "release/OryumoConnect-windows-x86_64.zip" \
+            --repo "$REPOSITORY" --verify-tag --prerelease --generate-notes

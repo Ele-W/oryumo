@@ -1,0 +1,18 @@
+[package]
+name = "oryumo-connect"
+version = "0.1.1"
+edition = "2024"
+rust-version = "1.96"
+license = "GPL-3.0-only"
+build = "build.rs"
+
+[dependencies]
+arboard = { version = "3", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+slint = { version = "=1.19.1", default-features = false, features = [
+    "std", "compat-1-2", "accessibility", "backend-winit", "renderer-femtovg"
+] }
+
+[build-dependencies]
+slint-build = "=1.19.1"

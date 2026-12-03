@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -14,7 +13,7 @@ import (
 	"github.com/Ele-W/oryumo/v2/internal/domain"
 )
 
-// binding 的设备令牌在 Windows 使用当前 OS 用户的 DPAPI 加密后持久化。
+// binding 只持久化到当前系统用户的受保护凭据存储。
 type binding struct {
 	Owner    string             `json:"owner"`
 	DeviceID string             `json:"device_id"`
@@ -41,17 +40,16 @@ type Manager struct {
 
 // NewManager 读取的设备凭据只用于后台联网，启动时不会复用任何 UI 登录授权。
 func NewManager(ctx context.Context, dir string, shutdown context.CancelFunc) (*Manager, error) {
+	return newManager(ctx, dir, shutdown, true)
+}
+
+func newManager(ctx context.Context, dir string, shutdown context.CancelFunc, resume bool) (*Manager, error) {
 	if err := secureDirectory(dir); err != nil {
 		return nil, err
 	}
 	m := &Manager{dir: dir, ctx: ctx, shutdown: shutdown, logs: []LogEntry{}}
-	b, err := os.ReadFile(filepath.Join(dir, "device-binding.bin"))
+	plain, err := readBinding(dir)
 	if err == nil {
-		plain, err := unprotect(b)
-		if err != nil {
-			m.loadError = "本机凭据无法解密，请使用明确的本地重置恢复"
-			return m, nil
-		}
 		var saved binding
 		if json.Unmarshal(plain, &saved) != nil || saved.Owner == "" || len(saved.Token) != 64 {
 			m.loadError = "本机绑定记录无效，请明确执行本地重置"
@@ -62,9 +60,11 @@ func NewManager(ctx context.Context, dir string, shutdown context.CancelFunc) (*
 			return m, nil
 		}
 		m.bound = &saved
-		m.start()
+		if resume {
+			m.start()
+		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, err
+		m.loadError = "无法读取本机凭据，请检查系统凭据存储或明确执行本地重置"
 	}
 	return m, nil
 }
@@ -207,15 +207,7 @@ func (m *Manager) bind(profile desktopnet.Profile, proof desktopnet.Proof, owner
 	}
 	saved := &binding{Owner: owner, DeviceID: enrolled.DeviceID, Token: enrolled.Token, Profile: profile}
 	plain, _ := json.Marshal(saved)
-	encrypted, err := protect(plain)
-	if err != nil {
-		return errors.New("设备凭据加密失败")
-	}
-	temporary := filepath.Join(m.dir, "device-binding.tmp")
-	if err = os.WriteFile(temporary, encrypted, 0600); err != nil {
-		return err
-	}
-	if err = os.Rename(temporary, filepath.Join(m.dir, "device-binding.bin")); err != nil {
+	if err = writeBinding(m.dir, plain); err != nil {
 		return err
 	}
 	m.mu.Lock()
@@ -303,12 +295,12 @@ func (m *Manager) stop() error {
 	return nil
 }
 
-// reset 是明确的本机恢复操作，只删除固定的本机密文文件，不转移服务端设备归属。
+// reset 删除本机设备绑定，服务端设备保留原归属。
 func (m *Manager) reset() error {
 	if err := m.stop(); err != nil {
 		return err
 	}
-	if err := os.Remove(filepath.Join(m.dir, "device-binding.bin")); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := deleteBinding(m.dir); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	m.mu.Lock()

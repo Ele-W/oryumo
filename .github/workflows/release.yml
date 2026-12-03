@@ -8,6 +8,7 @@ on:
 jobs:
 
   build_assets:
+    if: ${{ !startsWith(github.ref_name, 'desktop-v') }}
     
     runs-on: ubuntu-latest
     steps:
@@ -72,6 +73,7 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         
   build_android:
+    if: ${{ !startsWith(github.ref_name, 'desktop-v') }}
     
     runs-on: ubuntu-latest
     steps:
@@ -94,6 +96,7 @@ jobs:
   # 群晖专用安装包需要独立维护的打包工程，当前仅发布本仓库能够构建的产物。
 
   build_docker:
+    if: ${{ !startsWith(github.ref_name, 'desktop-v') }}
     
     runs-on: ubuntu-latest
     steps:

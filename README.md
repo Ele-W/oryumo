@@ -2,18 +2,19 @@
 
 <img src="packages/branding/assets/oryumo-mark.png" alt="Oryumo 互联端口标志" width="80" height="80" />
 
-Oryumo 是使用 Go 开发的内网穿透与连接管理项目，提供服务端、命令行客户端、Web 控制台和 Windows 桌面开发预览。
+Oryumo 是使用 Go 开发的内网穿透与连接管理项目，提供服务端、命令行客户端、Web 控制台和 macOS / Windows 桌面开发预览。
 
 [源代码](https://github.com/Ele-W/oryumo) · [问题反馈](https://github.com/Ele-W/oryumo/issues) · [发行版本](https://github.com/Ele-W/oryumo/releases)
 
 ## V2 开发入口
 
-当前 V2 已实现账户隔离、设备登记、真实 Agent、TCP/HTTP 转发、配置版本和应用回执。Windows 原生窗口与独立后台已有开发预览；macOS、托盘、安装器、高级协议和完整性能验收尚未完成。
+当前 V2 已实现账户隔离、设备登记、真实 Agent、TCP/HTTP 转发、配置版本和应用回执。Rust + Slint 桌面端接入 macOS 和 Windows，复用独立 Go Agent。托盘、安装器、高级协议和完整性能验收尚未完成。
 
 - [本地启动与开发说明](v2/README.md)
 - [实际实现状态](docs/v2/implementation-status.md)
 - [TCP/HTTP 穿透验证](docs/v2/engine-milestone.md)
-- [Windows 桌面构建与使用](apps/desktop/README.md)
+- [Rust 桌面构建与使用](apps/desktop-native/README.md)
+- [Windows Wails 对照版](apps/desktop/README.md)
 - [架构及交互原型](docs/design/oryumo-v2/README.md)
 - [命名与配置迁移](docs/branding.md)
 - [Logo 与品牌资源](packages/branding/README.md)
@@ -54,7 +55,7 @@ go test ./...
 go vet ./...
 ```
 
-Web 前端在 `apps/web` 执行 `npm run build`；Windows 桌面包在仓库根目录执行 `powershell -File apps/desktop/scripts/build.ps1`。真实转发的浏览器检查流程见 [V2 开发说明](v2/README.md)。
+Web 前端在 `apps/web` 执行 `npm run build`；Rust 桌面包在仓库根目录执行 `python3 apps/desktop-native/scripts/build.py`。真实转发的浏览器检查流程见 [V2 开发说明](v2/README.md)。
 
 ## 许可证
 

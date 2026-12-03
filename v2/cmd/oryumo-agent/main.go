@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"github.com/Ele-W/oryumo/v2/internal/agent"
+	"github.com/Ele-W/oryumo/v2/internal/desktop"
+	"github.com/Ele-W/oryumo/v2/internal/desktopupdate"
 	"github.com/Ele-W/oryumo/v2/internal/localagent"
 	"github.com/Ele-W/oryumo/v2/internal/wire"
 	"golang.org/x/term"
@@ -49,15 +51,26 @@ func run() error {
 	serverName := flag.String("tls-server-name", "", "可选 Bridge 证书主机名")
 	loopback := flag.Bool("insecure-loopback", false, "仅在显式回环 IP 使用开发明文通道")
 	desktopService := flag.Bool("desktop-service", false, "运行当前 OS 用户的桌面后台服务")
+	desktopBridge := flag.Bool("desktop-bridge", false, "在桌面窗口的继承管道上提供本机接口")
+	applyUpdate := flag.String("desktop-apply-update", "", "应用已经校验并准备好的桌面更新")
+	bindingHandoff := flag.String("desktop-binding-handoff", "", "通过继承管道交接 macOS 设备绑定")
+	paused := flag.Bool("desktop-paused", false, "打开后台服务并保持设备暂停")
 	stateDir := flag.String("state-dir", "", "桌面后台独立数据目录")
 	flag.Parse()
-	if *desktopService {
+	switch {
+	case *applyUpdate != "":
+		return desktopupdate.Run(*applyUpdate)
+	case *bindingHandoff != "":
+		return localagent.ApplyUpdateBinding(*stateDir, *bindingHandoff, os.Stdin)
+	case *desktopBridge:
+		return desktop.RunBridge(os.Stdin, os.Stdout, *stateDir)
+	case *desktopService:
 		if *stateDir == "" {
 			return errors.New("桌面后台必须指定独立数据目录")
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		return localagent.Run(ctx, *stateDir)
+		return localagent.RunWithStartMode(ctx, *stateDir, !*paused)
 	}
 	u, err := url.Parse(*server)
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" {

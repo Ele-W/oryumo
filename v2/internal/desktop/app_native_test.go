@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows || (darwin && cgo)
 
 package desktop
 
@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -27,8 +28,12 @@ import (
 	"github.com/Ele-W/oryumo/v2/internal/repository"
 )
 
-// TestDesktopNativeLifecycle 通过实际命名管道和网络证明桌面用例、账户边界与 Agent 生命周期。
+// TestDesktopNativeLifecycle verifies the platform IPC, account boundaries and live transfer.
 func TestDesktopNativeLifecycle(t *testing.T) {
+	binary := os.Getenv("ORYUMO_DESKTOP_AGENT_TEST_BINARY")
+	if runtime.GOOS == "darwin" && binary == "" {
+		t.Skip("set ORYUMO_DESKTOP_AGENT_TEST_BINARY in a logged-in macOS session to test Keychain")
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	store, err := repository.Open(filepath.Join(t.TempDir(), "desktop.db"))
@@ -77,7 +82,7 @@ func TestDesktopNativeLifecycle(t *testing.T) {
 	launched := false
 	var external *os.Process
 	launch := func() error {
-		if binary := os.Getenv("ORYUMO_DESKTOP_AGENT_TEST_BINARY"); binary != "" {
+		if binary != "" {
 			if external == nil {
 				var err error
 				external, err = SpawnAgent(binary, dir)
@@ -93,6 +98,9 @@ func TestDesktopNativeLifecycle(t *testing.T) {
 	}
 	defer func() {
 		if external != nil {
+			cleanup, stop := context.WithTimeout(context.Background(), 500*time.Millisecond)
+			defer stop()
+			localagent.Call(cleanup, dir, localagent.Request{Operation: "reset", ConfirmReset: true})
 			external.Kill()
 		}
 	}()
@@ -179,7 +187,7 @@ func TestDesktopNativeLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	visitHTTP(200)
-	// 窗口关闭只销毁内存会话，命名管道服务和真实转发继续运行。
+	// 窗口关闭只销毁内存会话，后台服务和实际转发继续运行。
 	app.ShutdownWindow()
 	if res, _ := app.Request("GET", "/session", ""); res.Status != 401 {
 		t.Fatal("窗口退出后保留了网页登录权限")

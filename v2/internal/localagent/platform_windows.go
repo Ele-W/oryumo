@@ -7,11 +7,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 	"unsafe"
 
@@ -95,6 +93,39 @@ func unprotect(cipher []byte) ([]byte, error) {
 	return append([]byte{}, unsafe.Slice(out.Data, int(out.Size))...), nil
 }
 
+func readBinding(dir string) ([]byte, error) {
+	encrypted, err := os.ReadFile(filepath.Join(dir, "device-binding.bin"))
+	if err != nil {
+		return nil, err
+	}
+	return unprotect(encrypted)
+}
+
+func writeBinding(dir string, plain []byte) error {
+	encrypted, err := protect(plain)
+	if err != nil {
+		return errors.New("设备凭据加密失败")
+	}
+	temp, err := os.CreateTemp(dir, "device-binding-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(temp.Name())
+	_, err = temp.Write(encrypted)
+	closeErr := temp.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(temp.Name(), filepath.Join(dir, "device-binding.bin"))
+}
+
+func deleteBinding(dir string) error {
+	return os.Remove(filepath.Join(dir, "device-binding.bin"))
+}
+
 // Call 仅通过当前用户受限命名管道访问后台，不开放任何 localhost 管理端口。
 func Call(ctx context.Context, dir string, request Request) (Response, error) {
 	name, err := pipeName(dir)
@@ -117,6 +148,10 @@ func Call(ctx context.Context, dir string, request Request) (Response, error) {
 
 // Run 将操作系统 ACL 与每次请求的账户证明组合，独立于桌面窗口生存。
 func Run(parent context.Context, dir string) error {
+	return RunWithStartMode(parent, dir, true)
+}
+
+func RunWithStartMode(parent context.Context, dir string, resume bool) error {
 	name, err := pipeName(dir)
 	if err != nil {
 		return err
@@ -132,38 +167,10 @@ func Run(parent context.Context, dir string) error {
 	defer l.Close()
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
-	manager, err := NewManager(ctx, dir, cancel)
+	manager, err := newManager(ctx, dir, cancel, resume)
 	if err != nil {
 		return err
 	}
 	defer manager.stop()
-	stop := context.AfterFunc(ctx, func() { l.Close() })
-	defer stop()
-	var wg sync.WaitGroup
-	defer wg.Wait()
-	gate := make(chan struct{}, 16)
-	for {
-		c, err := l.Accept()
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			return err
-		}
-		select {
-		case gate <- struct{}{}:
-			wg.Go(func() { defer func() { <-gate }(); handlePipe(c, manager) })
-		default:
-			c.Close()
-		}
-	}
-}
-func handlePipe(c net.Conn, m *Manager) {
-	defer c.Close()
-	c.SetDeadline(time.Now().Add(30 * time.Second))
-	var req Request
-	if readPacket(c, &req) != nil {
-		return
-	}
-	writePacket(c, m.Handle(req))
+	return serve(ctx, l, manager)
 }
