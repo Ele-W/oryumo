@@ -27,6 +27,11 @@ on:
 permissions:
   contents: read
 
+# 英文 Windows 运行器也使用 UTF-8，中文诊断报告和路径输出不依赖系统代码页。
+env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: utf-8
+
 concurrency:
   group: windows-workbench-${{ github.ref }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}

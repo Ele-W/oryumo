@@ -94,6 +94,10 @@ def wait(description, check):
 
 def main():
     """所有程序和数据都使用显式测试路径；保持模式只用于独立原生窗口验证。"""
+    # 命令行自行固定 UTF-8，英文 Windows 下单独运行也能输出中文报告。
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--agent", type=Path, required=True)
     parser.add_argument("--server", type=Path)
