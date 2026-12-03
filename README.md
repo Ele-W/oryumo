@@ -16,7 +16,7 @@
 
 Oryumo 是开源、自部署的内网穿透与连接管理项目。V2 提供 **Web 控制台、Windows、macOS、Linux 原生桌面客户端和跨平台命令行 Agent**，支持设备登记、TCP / HTTP 隧道、配置历史与真实运行回执。你可以用它访问内网网站、连接 SSH、使用 Windows 远程桌面，或把本地开发服务提供给外部访问。
 
-> Oryumo Connect 0.1.4 为 Windows、macOS 和 Linux 提供统一的服务器卡片、连接概览、诊断、日志和偏好设置。三端都支持导入配置、多服务器独立连接和应用内更新。V2 支持 TCP / HTTP，传统版本功能见[传统版本文档](docs/README.md)。
+> Oryumo Connect 0.1.5 为 Windows、macOS 和 Linux 提供统一的服务器卡片、连接概览、诊断、日志和偏好设置。三端都支持导入配置、多服务器独立连接和应用内更新。V2 支持 TCP / HTTP，传统版本功能见[传统版本文档](docs/README.md)。
 
 ## 界面预览
 
@@ -34,14 +34,14 @@ Windows 原生客户端：通过设备密钥接入多个服务器，在工作台
 
 ## 下载与安装
 
-下面的下载链接指向已发布的 [`desktop-v0.1.4`](https://github.com/Ele-W/oryumo/releases/tag/desktop-v0.1.4)，完整版本列表见 [Releases](https://github.com/Ele-W/oryumo/releases)。新版本发布后，也可以在桌面端点击“检查更新”。
+下面的下载链接指向已发布的 [`desktop-v0.1.5`](https://github.com/Ele-W/oryumo/releases/tag/desktop-v0.1.5)，完整版本列表见 [Releases](https://github.com/Ele-W/oryumo/releases)。新版本发布后，也可以在桌面端点击“检查更新”。
 
 | 系统 / 架构 | 客户端 | 下载或构建入口 | 安装方式 |
 | --- | --- | --- | --- |
-| Windows x64（Intel / AMD） | 原生桌面 | [中英文安装向导 EXE](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-windows-x86_64-setup-zh-en.exe) · [便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-windows-x86_64.zip) | 安装时可选简体中文或 English，也可完整解压 ZIP 后运行 |
-| macOS Apple Silicon（M 系列） | 原生桌面 | [安装镜像 DMG](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-macos-aarch64.dmg) · [便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-macos-aarch64.zip) | 打开 DMG，将应用拖入“应用程序” |
-| macOS Intel | 原生桌面 | [安装镜像 DMG](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-macos-x86_64.dmg) · [更新 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-macos-x86_64.zip) | 将应用拖入应用程序目录 |
-| Linux x86_64 / ARM64 | 原生桌面 | [x86_64 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-linux-x86_64.zip) · [ARM64 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-linux-aarch64.zip) | 解压到用户可写目录，运行 `./oryumo-connect` |
+| Windows x64（Intel / AMD） | 原生桌面 | [中英文安装向导 EXE](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-windows-x86_64-setup.exe) · [便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-windows-x86_64.zip) | 安装时可选简体中文或 English，也可完整解压 ZIP 后运行 |
+| macOS Apple Silicon（M 系列） | 原生桌面 | [安装镜像 DMG](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-macos-aarch64.dmg) · [便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-macos-aarch64.zip) | 打开 DMG，将应用拖入“应用程序” |
+| macOS Intel | 原生桌面 | [安装镜像 DMG](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-macos-x86_64.dmg) · [更新 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-macos-x86_64.zip) | 将应用拖入应用程序目录 |
+| Linux x86_64 / ARM64 | 原生桌面 | [x86_64 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-linux-x86_64.zip) · [ARM64 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-linux-aarch64.zip) | 解压到用户可写目录，运行 `./oryumo-connect` |
 | Windows / macOS 其他 CLI 用法 | 命令行 Agent | [命令行教程](docs/client-guide.md#cli) | 在对应系统编译并运行 `oryumo-agent` |
 
 ### Windows 桌面端
@@ -71,7 +71,7 @@ OryumoConnect/
 
 ### Linux 桌面端
 
-Linux 图形桌面请下载 [x86_64 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-linux-x86_64.zip) 或 [ARM64 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-linux-aarch64.zip)，完整解压到当前用户可写的固定目录，运行 `./oryumo-connect`。本版以 Ubuntu 24.04 为构建基线。桌面需提供 OpenGL、中文字体和已解锁的 Secret Service 密钥环。Ubuntu 可安装 `libsecret-tools gnome-keyring fonts-noto-cjk zenity xdg-utils`。配置导入也支持 KDE 的 kdialog，SSH 使用系统终端和 OpenSSH，远程桌面使用 FreeRDP 或 Remmina。
+Linux 图形桌面请下载 [x86_64 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-linux-x86_64.zip) 或 [ARM64 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-linux-aarch64.zip)，完整解压到当前用户可写的固定目录，运行 `./oryumo-connect`。本版以 Ubuntu 24.04 为构建基线。桌面需提供 OpenGL、中文字体和已解锁的 Secret Service 密钥环。Ubuntu 可安装 `libsecret-tools gnome-keyring fonts-noto-cjk zenity xdg-utils`。配置导入也支持 KDE 的 kdialog，SSH 使用系统终端和 OpenSSH，远程桌面使用 FreeRDP 或 Remmina。
 
 ### Linux 命令行端
 
@@ -162,7 +162,7 @@ HTTP 需要管理员先配置平台域名后缀、DNS 解析和 HTTP 入口；�
 
 ## 配套服务端下载
 
-[Windows 服务端 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoServer-windows-x86_64.zip) · [Linux 服务端 tar.gz](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoServer-linux-x86_64.tar.gz)
+[Windows 服务端 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoServer-windows-x86_64.zip) · [Linux 服务端 tar.gz](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoServer-linux-x86_64.tar.gz)
 
 解压后按包内“使用说明.txt”创建账户并配置监听、公开来源和证书。隧道工作台及诊断需要同步升级配套服务端；运行数据与证书不包含在发行包中。
 

@@ -11,7 +11,7 @@ mod native {
     };
     use windows_sys::Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
-        Graphics::Gdi::ScreenToClient,
+        Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, ScreenToClient, SetWindowRgn},
         UI::{
             HiDpi::GetDpiForWindow,
             Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
@@ -40,6 +40,7 @@ mod native {
                         };
                         // 安全性：句柄来自当前事件所属的存活窗口，回调运行在窗口创建线程。
                         unsafe {
+                            update_corners(handle.hwnd.get() as HWND);
                             SetWindowSubclass(
                                 handle.hwnd.get() as HWND,
                                 Some(window_proc),
@@ -55,6 +56,38 @@ mod native {
             }
             EventResult::Propagate
         });
+    }
+
+    /// 无边框窗口按实际外框裁切，让桌面从四角透出；最大化时清空裁切以贴合屏幕。
+    unsafe fn update_corners(hwnd: HWND) {
+        // 安全性：回调和首次绑定只传入当前线程所属的有效窗口，无需保存句柄。
+        unsafe {
+            if IsIconic(hwnd) != 0 {
+                return;
+            }
+            if IsZoomed(hwnd) != 0 {
+                SetWindowRgn(hwnd, std::ptr::null_mut(), 1);
+                return;
+            }
+            let mut rect = RECT::default();
+            if GetWindowRect(hwnd, &mut rect) == 0 {
+                return;
+            }
+            // 与共享界面的 14 个逻辑像素半径一致，区域的右边界和下边界为开区间。
+            let diameter = (28 * GetDpiForWindow(hwnd).max(96) as i32 + 48) / 96;
+            let region = CreateRoundRectRgn(
+                0,
+                0,
+                rect.right - rect.left + 1,
+                rect.bottom - rect.top + 1,
+                diameter,
+                diameter,
+            );
+            if !region.is_null() && SetWindowRgn(hwnd, region, 1) == 0 {
+                // 成功时所有权已转交 Windows，失败才由调用方释放。
+                DeleteObject(region);
+            }
+        }
     }
 
     /// 纯几何命中判断使用逻辑坐标，负坐标与边界均独立测试，不读取设备或网络状态。
@@ -89,7 +122,7 @@ mod native {
         None
     }
 
-    /// 只处理命中测试和销毁通知，其他消息完整交还原窗口过程，保留 Slint 输入与绘制。
+    /// 随窗口尺寸更新圆角，保留原生缩放、标题栏命中测试和 Slint 消息处理。
     unsafe extern "system" fn window_proc(
         hwnd: HWND,
         message: u32,
@@ -125,6 +158,13 @@ mod native {
                 ) {
                     return hit as LRESULT;
                 }
+            }
+        } else if message == WM_SIZE || message == WM_DPICHANGED {
+            // 安全性：先让系统应用新尺寸及 DPI，再根据最终外框更新区域。
+            unsafe {
+                let result = DefSubclassProc(hwnd, message, wparam, lparam);
+                update_corners(hwnd);
+                return result;
             }
         } else if message == WM_NCDESTROY {
             // 安全性：仅撤销本模块注册的回调，销毁前不访问已经释放的界面对象。

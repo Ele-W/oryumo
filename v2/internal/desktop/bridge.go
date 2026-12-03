@@ -118,12 +118,15 @@ func dispatchBridge(app *App, updater *updateSession, req bridgeRequest) (any, e
 	switch req.Operation {
 	case "boot":
 		legacyError := localagent.BindingStatus(app.dir)
+		// 区分用户已经保存的首台地址与程序内置的回环示例，升级后保留原草稿。
+		_, profileErr := os.Stat(filepath.Join(app.dir, "connection.json"))
 		return struct {
 			BootInfo
 			Version       string               `json:"version"`
 			Update        desktopupdate.Status `json:"update"`
 			LegacyBinding bool                 `json:"legacy_binding"`
-		}{app.Boot(), desktopupdate.Version, desktopupdate.ReadStatus(app.dir), legacyError == nil}, nil
+			ProfileSaved  bool                 `json:"profile_saved"`
+		}{app.Boot(), desktopupdate.Version, desktopupdate.ReadStatus(app.dir), legacyError == nil, profileErr == nil}, nil
 	case "check_update":
 		return updater.check()
 	case "install_update":
@@ -154,6 +157,9 @@ func dispatchBridge(app *App, updater *updateSession, req bridgeRequest) (any, e
 			}
 		}
 		return app.ImportClientConfig(filename)
+	case "create_server":
+		// 新客户端将新建项直接写进服务器列表，旧客户端仍可保存自己的默认连接参数。
+		return app.CreateServer(req.Name, req.Profile)
 	case "save_profile":
 		if req.ServerID != "" {
 			return app.SaveServerProfile(req.ServerID, req.Profile)

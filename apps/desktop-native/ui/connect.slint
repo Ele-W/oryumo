@@ -15,6 +15,24 @@ component TitleDragArea inherits WindowMoveArea {
     TouchArea { double-clicked => { root.toggle-maximized(); } }
 }
 
+// 添加页和偏好设置共用这一份地址表单，编辑内容保留在当前草稿中。
+component ConnectionFields inherits VerticalLayout {
+    in-out property <string> server;
+    in-out property <string> bridge;
+    in-out property <string> ca;
+    in-out property <bool> insecure-loopback;
+    in property <bool> editable;
+    callback edited();
+    spacing: 7px;
+    Caption { text: "服务器地址"; }
+    LineEdit { text <=> root.server; accessible-label: "服务器地址"; placeholder-text: "https://example.com"; enabled: root.editable; edited => { root.edited(); } }
+    Caption { text: "Agent 通道"; }
+    LineEdit { text <=> root.bridge; accessible-label: "Agent 通道"; placeholder-text: "example.com:8025"; enabled: root.editable; edited => { root.edited(); } }
+    Caption { text: "私有 CA 证书（可选）"; }
+    TextEdit { text <=> root.ca; accessible-label: "私有 CA 证书"; height: 64px; enabled: root.editable; edited => { root.edited(); } }
+    CheckBox { text: "本机回环开发模式"; checked <=> root.insecure-loopback; enabled: root.editable; toggled => { root.edited(); } }
+}
+
 export component ConnectWindow inherits Window {
     title: "Oryumo Connect";
     icon: @image-url("../../../packages/branding/assets/oryumo-mark.png");
@@ -23,7 +41,9 @@ export component ConnectWindow inherits Window {
     preferred-width: 1160px; preferred-height: 800px; min-width: 960px; min-height: 640px;
     // 同一套布局按平台选用本地中文字体。
     in property <string> ui-font: "Microsoft YaHei UI";
-    background: Theme.background; default-font-family: root.ui-font; default-font-size: 13px;
+    // 窗口底层留透明，外框统一裁切标题栏、侧栏和正文，最大化时铺满可用工作区。
+    background: transparent; default-font-family: root.ui-font; default-font-size: 13px;
+    private property <length> frame-radius: root.maximized ? 0px : 14px;
     // 品牌区和服务器侧栏共用宽度，使两列从窗口顶边一直对齐到底部。
     in-out property <bool> native-frame;
     in-out property <color> accent-ink <=> Theme.accent-ink;
@@ -123,6 +143,7 @@ export component ConnectWindow inherits Window {
     // 顶部两列分别延续侧栏与正文的背景，品牌、导航和窗口控制只占一行。
     Rectangle {
         background: Theme.background; border-width: 1px; border-color: Theme.line;
+        border-radius: root.frame-radius; clip: true;
         VerticalLayout {
             padding: 1px; spacing: 0px;
             Rectangle {
@@ -159,6 +180,8 @@ export component ConnectWindow inherits Window {
                     VerticalLayout {
                         padding: 15px; spacing: 10px;
                         Caption { text: "服务器"; height: 25px; vertical-alignment: center; font-weight: 600; }
+                        // 新增入口固定在列表上方，已有多台服务器时也能直接操作。
+                        NavItem { text: "添加服务器"; glyph: @image-url("assets/icons/Plus.svg"); selected: root.selected-server.is-empty && root.page == 0; enabled: !root.busy; clicked => { root.select-server(""); root.page = 0; body-scroll.content-y = 0px; } }
                         // 长列表只滚动服务器区域，底部偏好设置和服务器总数保持可见。
                         ScrollView {
                             horizontal-scrollbar-policy: always-off;
@@ -170,7 +193,6 @@ export component ConnectWindow inherits Window {
                                     dot-color: server.online ? Theme.success : server.running ? Theme.warning : Theme.muted;
                                     enabled: !root.busy; clicked => { root.select-server(server.id); }
                                 }
-                                NavItem { text: "添加服务器"; glyph: @image-url("assets/icons/Plus.svg"); selected: root.selected-server.is-empty && root.page == 0; enabled: !root.busy; clicked => { root.select-server(""); root.page = 0; } }
                             }
                         }
                         Caption { text: root.online-count + " / " + root.server-count + " 台服务器在线"; }
@@ -191,7 +213,7 @@ export component ConnectWindow inherits Window {
                                 spacing: 9px;
                                 VerticalLayout {
                                     spacing: 4px; horizontal-stretch: 1;
-                                    Title { text: root.page == 0 ? "连接概览" : root.page == 1 ? "隧道工作台" : root.page == 2 ? "连接诊断" : root.page == 3 ? "连接日志" : "偏好设置"; font-size: 29px; }
+                                    Title { text: root.page == 0 ? (root.selected-server.is-empty ? "添加服务器" : "连接概览") : root.page == 1 ? "隧道工作台" : root.page == 2 ? "连接诊断" : root.page == 3 ? "连接日志" : "偏好设置"; font-size: 29px; }
                                     Caption { text: root.page == 4 ? "管理工作台外观、服务器配置与启动方式" : "设备  " + root.hostname; }
                                 }
                                 if root.page == 1: PrimaryButton { text: "一键诊断"; glyph: @image-url("assets/icons/Activity.svg"); max-height: 36px; vertical-stretch: 0; enabled: !root.busy; clicked => { root.diagnose(""); } }
@@ -200,7 +222,7 @@ export component ConnectWindow inherits Window {
                             // 接入概览分别呈现设备身份和导入/密钥入口，已绑定服务器可独立暂停或恢复。
                             if root.page == 0: VerticalLayout {
                                 spacing: 14px;
-                                Panel {
+                                if !root.selected-server.is-empty: Panel {
                                     height: identity-layout.min-height;
                                     identity-layout := VerticalLayout {
                                         padding: 20px; spacing: 13px;
@@ -223,6 +245,16 @@ export component ConnectWindow inherits Window {
                                             Button { text: "连接配置"; clicked => { root.settings-tab = 1; root.page = 4; } }
                                             Rectangle { horizontal-stretch: 1; }
                                         }
+                                    }
+                                }
+                                // 无需设备密钥即可独立保存；保存后自动选中新项，随时可以接入。
+                                if root.selected-server.is-empty: Panel {
+                                    height: add-layout.min-height;
+                                    add-layout := VerticalLayout {
+                                        padding: 20px; spacing: 12px;
+                                        SectionHeading { glyph: @image-url("assets/icons/Globe.svg"); heading: "手动添加"; description: "保存服务器地址后，可以随时使用设备密钥接入。"; }
+                                        ConnectionFields { server <=> root.server; bridge <=> root.bridge; ca <=> root.ca; insecure-loopback <=> root.insecure-loopback; editable: !root.busy; edited => { root.profile-dirty = true; } }
+                                        HorizontalLayout { PrimaryButton { text: "添加并保存"; enabled: !root.busy && !root.server.is-empty && !root.bridge.is-empty; clicked => { root.save-profile(); } } Rectangle { horizontal-stretch: 1; } }
                                     }
                                 }
                                 Panel {
@@ -366,16 +398,10 @@ export component ConnectWindow inherits Window {
                                     settings-layout := VerticalLayout {
                                         padding: 20px; spacing: 10px;
                                         SectionHeading { glyph: @image-url("assets/icons/Globe.svg"); heading: "服务器连接"; description: "支持 HTTP 和 HTTPS，远程 Agent 通道独立使用 TLS。"; }
-                                        Caption { text: "服务器地址"; }
-                                        LineEdit { text <=> root.server; accessible-label: "服务器地址"; enabled: !root.busy && !root.bound; edited => { root.profile-dirty = true; } }
-                                        Caption { text: "Agent 通道"; }
-                                        LineEdit { text <=> root.bridge; accessible-label: "Agent 通道"; enabled: !root.busy && !root.bound; edited => { root.profile-dirty = true; } }
-                                        Caption { text: "私有 CA 证书（可选）"; }
-                                        TextEdit { text <=> root.ca; accessible-label: "私有 CA 证书"; height: 80px; enabled: !root.busy && !root.bound; edited => { root.profile-dirty = true; } }
-                                        CheckBox { text: "本机回环开发模式"; checked <=> root.insecure-loopback; enabled: !root.busy && !root.bound; toggled => { root.profile-dirty = true; } }
+                                        ConnectionFields { server <=> root.server; bridge <=> root.bridge; ca <=> root.ca; insecure-loopback <=> root.insecure-loopback; editable: !root.busy && !root.bound; edited => { root.profile-dirty = true; } }
                                         HorizontalLayout {
                                             PrimaryButton { text: "保存服务器设置"; enabled: !root.busy && !root.bound; clicked => { root.save-profile(); } }
-                                            if root.bound: Button { text: "移除此服务器的本机身份"; enabled: !root.busy; clicked => { root.confirmation = "remove"; } }
+                                            if !root.selected-server.is-empty: Button { text: root.bound ? "移除此服务器的本机身份" : "移除此服务器"; enabled: !root.busy; clicked => { root.confirmation = "remove"; } }
                                             Rectangle { horizontal-stretch: 1; }
                                         }
                                         if root.bound: Caption { text: "已绑定参数只读，更换地址前请先明确移除此项的本机身份。"; }
@@ -452,7 +478,8 @@ export component ConnectWindow inherits Window {
     }
     // 移除身份、停止所有后台与安装更新都保留明确确认和取消入口。
     if !root.confirmation.is-empty: Rectangle {
-        background: #00000088; TouchArea {}
+        // 遮罩与主窗口共用轮廓，确认弹窗打开时四角仍保持透明。
+        background: #00000088; border-radius: root.frame-radius; TouchArea {}
         Panel {
             width: 440px; height: confirm-layout.min-height;
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;

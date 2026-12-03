@@ -175,7 +175,16 @@ func (a *App) serverStatus(record serverRecord) (localagent.Status, error) {
 
 // AddServer 先持久化公开配置再兑换密钥，网络失败时保留待接入项，避免丢失已经兑换的身份。
 func (a *App) AddServer(name string, profile desktopnet.Profile, key string) (ServerConnection, error) {
-	profile, err := desktopnet.Normalize(profile)
+	server, err := a.CreateServer(name, profile)
+	if err != nil {
+		return ServerConnection{}, err
+	}
+	return a.ConnectServer(server.ID, key)
+}
+
+// CreateServer 保存一条独立的公开配置，无需设备密钥；校验、查重和写入成功后才返回标识。
+func (a *App) CreateServer(name string, profile desktopnet.Profile) (ServerConnection, error) {
+	profile, err := validateProfile(profile)
 	if err != nil {
 		return ServerConnection{}, err
 	}
@@ -187,41 +196,29 @@ func (a *App) AddServer(name string, profile desktopnet.Profile, key string) (Se
 		return ServerConnection{}, errors.New("服务器名称最多 80 个可见字符")
 	}
 	a.serversMu.Lock()
+	defer a.serversMu.Unlock()
 	records, err := a.readServers()
 	if err != nil {
-		a.serversMu.Unlock()
 		return ServerConnection{}, err
 	}
 	if len(records) >= 16 {
-		a.serversMu.Unlock()
 		return ServerConnection{}, errors.New("当前最多保存 16 个独立服务器连接")
 	}
 	for _, record := range records {
 		if strings.EqualFold(record.Profile.Server, profile.Server) && strings.EqualFold(record.Profile.Bridge, profile.Bridge) {
-			a.serversMu.Unlock()
 			return ServerConnection{}, errors.New("此服务器连接已存在，请在已有配置中接入或恢复连接")
 		}
 	}
 	random := make([]byte, 8)
 	if _, err = rand.Read(random); err != nil {
-		a.serversMu.Unlock()
 		return ServerConnection{}, err
 	}
 	record := serverRecord{ID: hex.EncodeToString(random), Name: name, Profile: profile, CreatedAt: time.Now().UnixNano()}
 	dir, _ := a.serverDirectory(record.ID)
-	if err = os.MkdirAll(dir, 0700); err == nil {
-		data, _ := json.Marshal(record)
-		// 列表轮询可能同时读取目录，只有完整写入后才发布公开记录文件。
-		temporary := filepath.Join(dir, "server-next.json")
-		if err = os.WriteFile(temporary, data, 0600); err == nil {
-			err = os.Rename(temporary, filepath.Join(dir, "server.json"))
-		}
+	if err = writePublicProfile(filepath.Join(dir, "server.json"), record); err != nil {
+		return ServerConnection{}, err
 	}
-	a.serversMu.Unlock()
-	if err != nil {
-		return ServerConnection{}, errors.New("服务器连接配置保存失败")
-	}
-	return a.ConnectServer(record.ID, key)
+	return ServerConnection{ID: record.ID, Name: record.Name, Profile: profile}, nil
 }
 
 // ConnectServer 只兑换指定服务器的密钥；失败结果仍带配置标识，界面可继续重试该项。

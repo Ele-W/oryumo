@@ -1,26 +1,15 @@
 use crate::bridge::{Bridge, Failure};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 
 /// 公开配置不包含设备密钥，后者只在接入动作中短暂传递给原生后台。
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, PartialEq, Serialize)]
 pub struct Profile {
     pub server: String,
     pub bridge: String,
     pub ca: String,
     pub insecure_loopback: bool,
 }
-impl Default for Profile {
-    fn default() -> Self {
-        Self {
-            server: "http://127.0.0.1:8090".into(),
-            bridge: "127.0.0.1:8025".into(),
-            ca: String::new(),
-            insecure_loopback: true,
-        }
-    }
-}
-
 /// 启动信息仅包含当前系统用户的公开设置和程序版本。
 #[derive(Deserialize)]
 pub struct Boot {
@@ -30,6 +19,19 @@ pub struct Boot {
     pub update: UpdateStatus,
     #[serde(default)]
     pub legacy_binding: bool,
+    #[serde(default)]
+    pub profile_saved: bool,
+}
+
+impl Boot {
+    /// 首次新增可继续使用旧版显式保存的参数；全新安装从空白地址和默认 TLS 校验开始。
+    fn initial_profile(&self) -> Profile {
+        if self.profile_saved {
+            self.profile.clone()
+        } else {
+            Profile::default()
+        }
+    }
 }
 #[derive(Deserialize)]
 pub struct UpdateStatus {
@@ -250,7 +252,7 @@ impl Workspace {
         match action {
             Action::Boot => {
                 let boot: Boot = bridge.call(json!({"operation":"boot"}))?;
-                self.profile = boot.profile;
+                self.profile = boot.initial_profile();
                 self.hostname = boot.hostname;
                 self.version = boot.version;
                 self.legacy_binding = boot.legacy_binding;
@@ -278,26 +280,38 @@ impl Workspace {
                 self.workspace_error.clear();
                 self.tunnels.clear();
                 if self.selected.is_empty() {
-                    let boot: Boot = bridge.call(json!({"operation":"boot"}))?;
-                    self.profile = boot.profile;
+                    // 第一次接入沿用旧版默认参数，追加服务器从空白地址开始，避免误用上一台的地址或证书。
+                    self.profile = if self.servers.is_empty() {
+                        bridge
+                            .call::<Boot>(json!({"operation":"boot"}))?
+                            .initial_profile()
+                    } else {
+                        Profile::default()
+                    };
                 }
                 self.refresh(bridge)?;
             }
             Action::Save(profile) => {
-                let value: Value = bridge.call(
-                    json!({"operation":"save_profile","server_id":self.selected,"profile":profile}),
-                )?;
-                self.profile = serde_json::from_value(if self.selected.is_empty() {
-                    value
+                // 新条目由后台分配独立标识；编辑已有条目时只按当前标识保存。
+                let operation = if self.selected.is_empty() {
+                    "create_server"
                 } else {
-                    value["profile"].clone()
-                })
-                .map_err(|_| Failure::Connection)?;
+                    "save_profile"
+                };
+                let saved: Server = bridge.call(
+                    json!({"operation":operation,"server_id":self.selected,"profile":profile}),
+                )?;
+                self.selected = saved.id;
+                self.profile = saved.profile;
                 self.refresh(bridge)?;
                 changes.profile_saved = true;
                 changes.notice = "服务器设置已保存".into();
             }
             Action::Connect { profile, key } => {
+                // 从偏好设置带着修改后的草稿直接接入时，先把地址保存到选中的记录。
+                if !self.selected.is_empty() && self.profile != profile {
+                    let _: Server = bridge.call(json!({"operation":"save_profile","server_id":self.selected,"profile":profile}))?;
+                }
                 let server: Server = bridge.call(json!({"operation":"connect_server","server_id":self.selected,"profile":profile,"key":key.trim()}))?;
                 self.selected = server.id.clone();
                 let error = server.error.clone();
@@ -343,6 +357,15 @@ impl Workspace {
                 self.selected.clear();
                 self.report = None;
                 self.refresh(bridge)?;
+                // 删去当前项后回到列表中的第一台；列表为空时恢复初次接入的默认值。
+                if let Some(next) = self.servers.first() {
+                    self.selected = next.id.clone();
+                    self.refresh(bridge)?;
+                } else {
+                    self.profile = bridge
+                        .call::<Boot>(json!({"operation":"boot"}))?
+                        .initial_profile();
+                }
                 changes.clear_key = true;
                 changes.notice = "已移除当前服务器的本机身份，其他连接保持运行".into();
             }

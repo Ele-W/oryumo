@@ -52,6 +52,42 @@ func TestSaveProfilePersistence(t *testing.T) {
 	}
 }
 
+// TestCreateServerFromWindow 验证窗口可先保存两台待接入服务器，再分别编辑、查重和重开。
+func TestCreateServerFromWindow(t *testing.T) {
+	dir := t.TempDir()
+	app := New(dir, nil)
+	first := desktopnet.Profile{Server: "https://one.example", Bridge: "one.example:8025"}
+	second := desktopnet.Profile{Server: "https://two.example", Bridge: "two.example:8025"}
+	create := func(profile desktopnet.Profile) ServerConnection {
+		t.Helper()
+		value, err := dispatchBridge(app, nil, bridgeRequest{Operation: "create_server", Profile: profile})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value.(ServerConnection)
+	}
+	a, b := create(first), create(second)
+	if a.ID == b.ID || a.ID == "" || b.ID == "" {
+		t.Fatal("新建项必须分别取得独立标识")
+	}
+	if _, err := dispatchBridge(app, nil, bridgeRequest{Operation: "create_server", Profile: first}); err == nil {
+		t.Fatal("重复添加应保留原条目并提示用户")
+	}
+	// 地址相同而 Agent 通道不同属于独立部署，保存第二项时第一项应保持原值。
+	second.Server = first.Server
+	if _, err := dispatchBridge(app, nil, bridgeRequest{Operation: "save_profile", ServerID: b.ID, Profile: second}); err != nil {
+		t.Fatal(err)
+	}
+	records, err := New(dir, nil).readServers()
+	if err != nil || len(records) != 2 || records[0].ID != a.ID || records[0].Profile != first ||
+		records[1].ID != b.ID || records[1].Profile != second {
+		t.Fatal("重开窗口后两条独立配置应保留", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "connection.json")); !os.IsNotExist(err) {
+		t.Fatal("新增服务器不应覆盖旧版根目录设置")
+	}
+}
+
 // TestSaveProfileValidationKeepsPrevious 验证错误地址、通道和证书都不会覆盖已保存值。
 func TestSaveProfileValidationKeepsPrevious(t *testing.T) {
 	dir := t.TempDir()

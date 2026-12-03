@@ -160,6 +160,9 @@ def main():
 
         bridge = Bridge(agent, state, output / "bridge.log")
         records = []
+        # 在真实窗口桥接接口中先保存两台待接入服务器，再逐台导入配置，验证复用原条目。
+        pending = [bridge.call("create_server", profile=value["profile"]) for value in servers]
+        assert len({item["id"] for item in pending}) == 2, "保存两台服务器应返回独立标识"
         for index, value in enumerate(servers):
             # 使用服务端实际生成的文件接入，覆盖原生窗口调用的同一个导入操作。
             config = value["device"]["client_config"]
@@ -167,6 +170,7 @@ def main():
             filename = output / f"接入配置-{index + 1}.oryumo.json"
             filename.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
             record = bridge.call("import_config", argument=str(filename))
+            assert record["id"] == pending[index]["id"], "导入配置应接入对应的已保存服务器"
             # 只输出桥接层面向用户的错误，区分登记失败、密钥环上锁与 IPC 超时。
             assert not record.get("error"), f"导入配置未完成接入：{record.get('error')}"
             assert "enrollment_code" not in json.dumps(record), "导入结果泄漏一次性凭据"
