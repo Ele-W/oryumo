@@ -2,15 +2,24 @@
 
 Rust + Slint 桌面窗口支持 macOS 和 Windows。界面直接绘制，可通过本机窗口登录 V2、登记当前电脑、创建和启停 TCP 或 HTTP 隧道。HTTP 隧道在服务端配置平台域名后可用。
 
-## 构建和运行
+## 下载和安装
 
-需要 Rust 1.96 或更新版本、Go 1.26 或更新版本及 Python 3。macOS 需要 Xcode 命令行工具，Windows 需要 MSVC C++ Build Tools。从仓库根目录运行：
+从 [GitHub Releases](https://github.com/Ele-W/oryumo/releases) 选择本机安装包。
+
+- macOS Apple Silicon 下载 `OryumoConnect-macos-aarch64.dmg`，打开后把 `Oryumo Connect.app` 拖入「应用程序」。选择其他当前用户可写的应用目录也可使用一键更新。
+- Windows x64 下载 `OryumoConnect-windows-x86_64-setup.exe`，运行向导后可从开始菜单打开。默认安装到当前用户的 `%LOCALAPPDATA%\Programs\Oryumo Connect`，卸载保留独立的设备配置。
+
+Release 也提供便携 ZIP，供一键更新和手动解压运行。当前 macOS 应用使用临时签名，尚未做 Apple 公证。Windows 安装包尚未做 Authenticode 签名。
+
+## 本地构建
+
+需要 Rust 1.96 或更新版本、Go 1.26 或更新版本及 Python 3。macOS 需要 Xcode 命令行工具，Windows 需要 MSVC C++ Build Tools 和 Inno Setup 6。从仓库根目录运行：
 
 ```sh
 python3 apps/desktop-native/scripts/build.py
 ```
 
-Windows 可以用 `py -3` 调用同一脚本。ZIP 位于 `v2/bin/desktop-native/`。在 macOS 解压后打开 `Oryumo Connect.app`。在 Windows 解压完整目录，再打开 `oryumo-connect.exe`。同目录的 `oryumo-agent.exe` 提供后台。当前 macOS 包使用临时签名，开发者签名、公证和安装器待完成。
+ZIP 位于 `v2/bin/desktop-native/`。用 `python3 apps/desktop-native/scripts/package_installer.py --zip <平台 ZIP 路径>` 生成相同版本的原生安装包。Windows 可以用 `py -3` 调用脚本。
 
 填写 V2 管理面 URL、Agent 地址和账户密码。远程管理面使用 HTTPS，Agent 连接验证 TLS 证书。高级设置支持私有 CA 的 PEM 文本和本机回环明文开发模式。使用本地测试服务时，默认管理端和 Agent 分别为 `127.0.0.1:8090`、`127.0.0.1:8025`。
 
@@ -22,7 +31,7 @@ Windows 可以用 `py -3` 调用同一脚本。ZIP 位于 `v2/bin/desktop-native
 
 0.1.0 需先手动换成完整的 0.1.1 安装包。macOS 0.1.0 使用临时签名，较新的应用可能需要重新登记设备；从 0.1.1 开始，可在更新过程中交接 Keychain 凭据。
 
-桌面发布使用与 `Cargo.toml` 版本对应的 `desktop-vX.Y.Z` 标签。GitHub Actions 构建并测试 macOS Apple Silicon 和 Windows x64，再发布同一标签下的两个桌面 ZIP。已发布的包保留原文件名及 SHA-256。
+桌面发布使用与 `Cargo.toml` 版本对应的 `desktop-vX.Y.Z` 标签。GitHub Actions 构建并测试 macOS Apple Silicon 和 Windows x64，再把 DMG、安装 EXE 和两个更新 ZIP 放到同一 Release。补发已有版本的安装包时，可手动运行桌面发布工作流并传入已发布的标签。工作流校验 Release 上的 ZIP 后再打包，保留原 ZIP 及其 SHA-256。
 
 ## 窗口和后台
 

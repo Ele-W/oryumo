@@ -4,9 +4,19 @@ on:
   push:
     tags:
       - 'desktop-v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Published desktop tag to add installers to
+        required: true
+        type: string
 
 permissions:
   contents: read
+
+concurrency:
+  group: desktop-release-${{ inputs.release_tag || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
   bundle:
@@ -14,27 +24,67 @@ jobs:
       matrix:
         include:
           - runner: macos-15
-            artifact: OryumoConnect-macos-aarch64.zip
+            platform: macos-aarch64
+            installer: OryumoConnect-macos-aarch64.dmg
           - runner: windows-2025
-            artifact: OryumoConnect-windows-x86_64.zip
+            platform: windows-x86_64
+            installer: OryumoConnect-windows-x86_64-setup.exe
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
+        with:
+          persist-credentials: false
+      - if: github.event_name == 'push'
+        uses: actions/setup-go@v6
         with:
           go-version-file: v2/go.mod
           cache-dependency-path: v2/go.sum
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: rustup update stable
-      - run: cargo check --locked --manifest-path apps/desktop-native/Cargo.toml
-      - run: go -C v2 test ./...
-      - run: python apps/desktop-native/scripts/build.py
-      - uses: actions/upload-artifact@v4
+      - if: github.event_name == 'push'
+        run: rustup update stable
+      - if: github.event_name == 'push'
+        run: cargo check --locked --manifest-path apps/desktop-native/Cargo.toml
+      - if: github.event_name == 'push'
+        run: go -C v2 test ./...
+      - if: github.event_name == 'push'
+        run: python apps/desktop-native/scripts/build.py
+      - name: Set up Inno Setup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $compiler) -and !(Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
+            choco install innosetup --version=6.7.1 --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Build and verify platform installer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          options=(--zip "v2/bin/desktop-native/OryumoConnect-${PLATFORM}.zip")
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            options=(--release-tag "$TAG")
+          fi
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            options+=(--test-install)
+          fi
+          python apps/desktop-native/scripts/package_installer.py "${options[@]}"
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.artifact }}
-          path: v2/bin/desktop-native/${{ matrix.artifact }}
+          name: desktop-${{ matrix.platform }}-zip
+          path: v2/bin/desktop-native/OryumoConnect-${{ matrix.platform }}.zip
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.platform }}-installer
+          path: v2/bin/desktop-native/${{ matrix.installer }}
           if-no-files-found: error
           compression-level: 0
 
@@ -44,15 +94,32 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: release
           merge-multiple: true
-      - name: Publish both checked desktop assets
+      - name: Publish the verified platform packages
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
-          gh release create "$TAG" "release/OryumoConnect-macos-aarch64.zip" "release/OryumoConnect-windows-x86_64.zip" \
-            --repo "$REPOSITORY" --verify-tag --prerelease --generate-notes
+          mac="OryumoConnect-macos-aarch64.dmg"
+          windows="OryumoConnect-windows-x86_64-setup.exe"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            gh release create "$TAG" "release/$mac" "release/$windows" \
+              "release/OryumoConnect-macos-aarch64.zip" "release/OryumoConnect-windows-x86_64.zip" \
+              --repo "$REPOSITORY" --verify-tag --prerelease --generate-notes
+          else
+            existing=$(gh release view "$TAG" --repo "$REPOSITORY" --json assets --jq '.assets[].name')
+            missing=()
+            for installer in "$mac" "$windows"; do
+              if ! grep -Fxq "$installer" <<< "$existing"; then
+                missing+=("release/$installer")
+              fi
+            done
+            if (( ${#missing[@]} )); then
+              gh release upload "$TAG" "${missing[@]}" --repo "$REPOSITORY"
+            fi
+          fi
