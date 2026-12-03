@@ -2,12 +2,13 @@ package desktop
 
 import (
 	"errors"
-	"github.com/Ele-W/oryumo/v2/internal/domain"
 	"net"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/Ele-W/oryumo/v2/internal/domain"
 )
 
 // ConnectionTarget 是原生层生成的有限连接描述，界面不能传入程序路径、命令或任意 URL。

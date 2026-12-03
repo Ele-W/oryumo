@@ -59,7 +59,9 @@ jobs:
           key: windows-rust-1.96-${{ hashFiles('apps/desktop-native/Cargo.lock') }}
       - name: 验证 Rust 状态、界面与 Go 设备权限
         run: |
-          cargo test --locked --manifest-path apps/desktop-native/Cargo.toml
+          # 测试沿用发布包的目标与静态运行库配置，复用依赖编译结果并验证实际发布模式。
+          $env:RUSTFLAGS = '-C target-feature=+crt-static'
+          cargo test --release --locked --target x86_64-pc-windows-msvc --manifest-path apps/desktop-native/Cargo.toml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go -C v2 test ./cmd/... ./internal/... -count=1 -timeout=120s
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

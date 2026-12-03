@@ -398,6 +398,7 @@ fn present(
     ui.set_mismatch(state.local.different_account);
     ui.set_local_error(state.local.error.into());
     ui.set_device_id(state.local.device_id.into());
+    let workspace_confirmed = state.workspace_error.is_empty();
     ui.set_workspace_error(state.workspace_error.into());
     ui.set_workspace_loaded(state.checked_at > 0);
     ui.set_available_version(state.available_version.into());
@@ -451,10 +452,16 @@ fn present(
             protocol: tunnel.protocol.to_uppercase().into(),
             target: tunnel.target.clone().into(),
             address: tunnel.address().into(),
-            state: tunnel.state_label(state.local.connected).into(),
+            // 保留上次列表便于排查，但本轮读取失败时不把旧回执显示成当前已确认的运行状态。
+            state: if workspace_confirmed {
+                tunnel.state_label(state.local.connected)
+            } else {
+                "状态待核对"
+            }
+            .into(),
             detail: tunnel.last_error.clone().into(),
             enabled: tunnel.enabled,
-            ready: tunnel.ready(state.local.connected),
+            ready: tunnel.ready(state.local.connected && workspace_confirmed),
             version: format!(
                 "配置版本 {} · 已生效 {}",
                 tunnel.version, tunnel.applied_version

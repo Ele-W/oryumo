@@ -269,6 +269,7 @@ impl Workspace {
             Action::Refresh => self.refresh(bridge)?,
             Action::Select(id) => {
                 self.selected = id;
+                self.checked_at = 0;
                 self.report = None;
                 self.workspace_error.clear();
                 self.tunnels.clear();
@@ -407,10 +408,12 @@ impl Workspace {
                 }
             } else {
                 self.tunnels.clear();
+                self.checked_at = 0;
                 self.workspace_error.clear();
             }
         } else {
             self.tunnels.clear();
+            self.checked_at = 0;
             self.workspace_error.clear();
         }
         if self.appearance.mode == "system" {

@@ -16,6 +16,12 @@ ROOT = Path(__file__).resolve().parents[1]
 V2 = ROOT / "v2"
 
 
+def linux_permissions(member: tarfile.TarInfo) -> tarfile.TarInfo:
+    """显式写入 Linux 权限，Windows 交叉打包也能解压后直接执行服务端。"""
+    member.mode = 0o755 if member.name == "oryumo-v2" else 0o644
+    return member
+
+
 def package(target: str, output: Path) -> Path:
     """在明确的输出目录内创建临时发布目录，并按固定白名单生成单个平台的压缩包。"""
     output = output.resolve()
@@ -74,7 +80,7 @@ HTTP 不加密管理和设备登记请求，使用私有 Agent 证书时客户�
         else:
             with tarfile.open(archive, "w:gz") as container:
                 for source in files:
-                    container.add(source, arcname=source.relative_to(payload).as_posix(), recursive=False)
+                    container.add(source, arcname=source.relative_to(payload).as_posix(), recursive=False, filter=linux_permissions)
     return archive
 
 

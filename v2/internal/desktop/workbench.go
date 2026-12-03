@@ -3,10 +3,11 @@ package desktop
 import (
 	"context"
 	"errors"
+	"time"
+
 	"github.com/Ele-W/oryumo/v2/internal/desktopnet"
 	"github.com/Ele-W/oryumo/v2/internal/domain"
 	"github.com/Ele-W/oryumo/v2/internal/localagent"
-	"time"
 )
 
 // workbenchBackground 只在选择和启动后台时持有生命周期锁，网络检查不会拖住退出或暂停。
