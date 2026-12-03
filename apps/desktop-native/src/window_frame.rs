@@ -20,7 +20,8 @@ mod native {
     };
 
     const SUBCLASS_ID: usize = 0x4f525955;
-    // 高度与共享页面一致；页签固定为四个 110 像素按钮，系统按钮共 138 像素。
+    // 顶栏右侧是两个 36 像素工具按钮和三个 46 像素系统按钮，外侧另有一像素边框。
+    const TITLE_CONTROLS_WIDTH: f32 = 2.0 * 36.0 + 3.0 * 46.0 + 1.0;
     const TITLE_HEIGHT: f32 = 58.0;
     const RESIZE_BORDER: f32 = 5.0;
 
@@ -116,7 +117,7 @@ mod native {
             }
         }
         // 品牌区与中间空白可拖动；避开页签和右上角三个系统按钮。
-        if y < TITLE_HEIGHT && (x < 229.0 || (x >= 694.0 && x < width - 139.0)) {
+        if y < TITLE_HEIGHT && (x < 229.0 || (x >= 694.0 && x < width - TITLE_CONTROLS_WIDTH)) {
             return Some(HTCAPTION);
         }
         None
@@ -186,7 +187,15 @@ mod native {
             for width in [960.0, 1160.0, 1920.0] {
                 assert_eq!(hit_test(100.0, 28.0, width, 800.0, false), Some(HTCAPTION));
                 assert_eq!(hit_test(740.0, 28.0, width, 800.0, false), Some(HTCAPTION));
-                for x in [300.0, 600.0, 680.0, width - 100.0, width - 25.0] {
+                for x in [
+                    300.0,
+                    600.0,
+                    680.0,
+                    width - 193.0,
+                    width - 157.0,
+                    width - 100.0,
+                    width - 25.0,
+                ] {
                     assert_eq!(hit_test(x, 28.0, width, 800.0, false), None);
                 }
             }

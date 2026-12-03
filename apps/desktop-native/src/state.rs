@@ -230,6 +230,8 @@ pub enum Action {
         mode: String,
     },
     CheckUpdate,
+    // 只打开项目主页，窗口不接受任意外部地址。
+    OpenRepository,
     InstallUpdate,
 }
 #[derive(Default)]
@@ -272,7 +274,12 @@ impl Workspace {
                 }
                 changes.booted = true;
             }
-            Action::Refresh => self.refresh(bridge)?,
+            Action::Refresh => {
+                self.refresh(bridge)?;
+                // 更新查询在 Agent 的独立任务中完成；轮询只同步最近查证的版本。
+                let release: Option<Release> = bridge.call(json!({"operation":"poll_update"}))?;
+                self.available_version = release.map(|release| release.version).unwrap_or_default();
+            }
             Action::Select(id) => {
                 self.selected = id;
                 self.checked_at = 0;
@@ -401,6 +408,9 @@ impl Workspace {
                     .call(json!({"operation":"save_startup","enabled":enabled,"mode":mode}))?;
                 changes.startup_saved = true;
                 changes.notice = "自启设置已保存，下次登录系统时生效".into();
+            }
+            Action::OpenRepository => {
+                bridge.call::<()>(json!({"operation":"open_repository"}))?;
             }
             Action::CheckUpdate => {
                 let release: Option<Release> = bridge.call(json!({"operation":"check_update"}))?;

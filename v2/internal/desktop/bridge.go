@@ -86,7 +86,7 @@ func RunBridge(input io.Reader, output io.Writer, dir string) error {
 		}
 		return err
 	})
-	updater := updateSession{executable: path}
+	updater := updateSession{executable: path, lookup: desktopupdate.Check}
 	if install, err := desktopupdate.Locate(path, full); err == nil {
 		install.CleanCompleted()
 	}
@@ -129,6 +129,15 @@ func dispatchBridge(app *App, updater *updateSession, req bridgeRequest) (any, e
 		}{app.Boot(), desktopupdate.Version, desktopupdate.ReadStatus(app.dir), legacyError == nil, profileErr == nil}, nil
 	case "check_update":
 		return updater.check()
+	case "poll_update":
+		// 标题栏仅查询后台缓存，不会自动下载或安装更新。
+		return updater.poll(), nil
+	case "open_repository":
+		// 地址固定为本项目首页，沿用三平台的默认浏览器入口。
+		if app.openConnection == nil {
+			return nil, errors.New("当前系统无法打开默认浏览器")
+		}
+		return nil, app.openConnection(ConnectionTarget{Kind: "web", Address: "https://github.com/Ele-W/oryumo"})
 	case "install_update":
 		return nil, updater.install(app, req.Argument)
 	case "login":

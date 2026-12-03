@@ -53,11 +53,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let ui = ConnectWindow::new()?;
-    // 桌面会话负责字体回退，优先选择系统常见的中文字体。
-    #[cfg(target_os = "macos")]
-    ui.set_ui_font("PingFang SC".into());
-    #[cfg(target_os = "linux")]
-    ui.set_ui_font("Noto Sans CJK SC".into());
     crate::window_frame::attach(&ui);
     let (sender, jobs) = mpsc::channel();
     let window = ui.as_weak();
@@ -138,6 +133,14 @@ fn connect_actions(ui: &ConnectWindow, sender: &Sender<Job>) {
     // 关闭融合标题栏只退出窗口，独立后台的生命周期沿用现有约定。
     ui.on_close_window(|| {
         let _ = slint::quit_event_loop();
+    });
+    // 标题栏的仓库图标只在用户点击时打开系统浏览器。
+    let window = ui.as_weak();
+    let tx = sender.clone();
+    ui.on_open_repository(move || {
+        if let Some(ui) = window.upgrade() {
+            send(&ui, &tx, Action::OpenRepository);
+        }
     });
     let window = ui.as_weak();
     ui.on_preview_appearance(move || {

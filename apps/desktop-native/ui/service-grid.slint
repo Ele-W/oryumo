@@ -57,12 +57,12 @@ component ServiceCard inherits Panel {
         HorizontalLayout {
             spacing: 9px;
             Caption { text: "入口"; vertical-alignment: center; }
-            Text { text: root.tunnel.address; color: Theme.text; font-family: "monospace"; font-size: 14px; min-width: 0px; overflow: elide; horizontal-stretch: 1; }
+            Text { text: root.tunnel.address; color: Theme.text; font-size: 14px; min-width: 0px; overflow: elide; horizontal-stretch: 1; }
         }
         HorizontalLayout {
             spacing: 9px;
             Caption { text: "目标"; }
-            Text { text: root.tunnel.target; color: Theme.muted; font-family: "monospace"; font-size: 13px; min-width: 0px; overflow: elide; horizontal-stretch: 1; }
+            Text { text: root.tunnel.target; color: Theme.muted; font-size: 13px; min-width: 0px; overflow: elide; horizontal-stretch: 1; }
         }
         if !root.tunnel.detail.is-empty: Text { text: root.tunnel.detail; color: Theme.warning; wrap: word-wrap; font-size: 12px; }
         if root.expanded: VerticalLayout {

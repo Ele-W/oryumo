@@ -150,12 +150,17 @@ export component WindowButton inherits Rectangle {
     in property <image> glyph;
     in property <string> label;
     in property <bool> close-button;
+    // 顶栏工具图标可单独指定颜色和尺寸，深色主题给黑色更新图标保留浅色底。
+    in property <color> ink: Theme.text;
+    in property <length> glyph-size: 14px;
+    in property <bool> light-backing;
     callback clicked();
     width: 46px; height: 48px;
     background: pointer.has-hover ? (close-button ? #c42b1c : Theme.hover) : transparent;
     accessible-role: button; accessible-label: label; accessible-action-default => { root.clicked(); }
     forward-focus: focus;
-    Icon { glyph: root.glyph; width: parent.width; height: parent.height; icon-size: 14px; tone: pointer.has-hover && root.close-button ? white : Theme.text; }
+    if root.light-backing: Rectangle { width: 24px; height: 24px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; border-radius: 7px; background: #e8e5eb; }
+    Icon { glyph: root.glyph; width: parent.width; height: parent.height; icon-size: root.glyph-size; tone: pointer.has-hover && root.close-button ? white : root.ink; }
     focus := FocusScope { key-pressed(event) => { if event.text == " " || event.text == "\n" { root.clicked(); return accept; } return reject; } }
     pointer := TouchArea { clicked => { focus.focus(); root.clicked(); } }
 }

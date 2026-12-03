@@ -1,6 +1,6 @@
 # Oryumo 客户端安装与使用教程
 
-[返回项目首页](../README.md) · [下载桌面客户端](https://github.com/Ele-W/oryumo/releases/tag/desktop-v0.1.5) · [服务端开发说明](../v2/README.md)
+[返回项目首页](../README.md) · [下载桌面客户端](https://github.com/Ele-W/oryumo/releases/tag/desktop-v0.1.6) · [服务端开发说明](../v2/README.md)
 
 Oryumo Connect 0.1.4 的 Windows、macOS 和 Linux 图形客户端使用相同的界面和设备密钥接入流程，可直接导入服务端导出的 `.oryumo.json`。命令行 Agent 使用 Web 签发的一次性登记码。
 
@@ -28,7 +28,7 @@ Oryumo Connect 0.1.4 的 Windows、macOS 和 Linux 图形客户端使用相同�
 
 ### 安装与接入
 
-1. 下载 [Windows x64 中英文安装包](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-windows-x86_64-setup.exe)，在第一个窗口选择「简体中文」或「English」，完成安装后从开始菜单打开。也可完整解压 [便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-windows-x86_64.zip) 后运行 `oryumo-connect.exe`。窗口、Agent、版本清单与许可证须保留在同一目录，无需另装 Go、Rust 或 WebView2。
+1. 下载 [Windows x64 中英文安装包](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.6/OryumoConnect-windows-x86_64-setup.exe)，在第一个窗口选择「简体中文」或「English」，完成安装后从开始菜单打开。也可完整解压 [便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.6/OryumoConnect-windows-x86_64.zip) 后运行 `oryumo-connect.exe`。窗口、Agent、版本清单与许可证须保留在同一目录，无需另装 Go、Rust 或 WebView2。
 2. 在“偏好设置 → 连接配置”填写管理地址、Agent 通道及可选私有 CA。远程使用时关闭本机回环开发模式，点击“保存服务器设置”。
 3. 在 Web 控制台创建设备并复制一次性设备密钥，回到“连接概览”粘贴并点击“连接此电脑”。密钥有效期为 10 分钟且只能成功使用一次。
 4. 设备在线后，在 Web 配置 TCP / HTTP 隧道。客户端“隧道工作台”显示真实公开地址、目标、生效版本和错误信息，可搜索、筛选和打开连接。
@@ -37,7 +37,7 @@ Oryumo Connect 0.1.4 的 Windows、macOS 和 Linux 图形客户端使用相同�
 
 ### 标题栏、主题与多服务器
 
-顶部已与软件融合，空白区域可拖动和双击最大化，右侧保留最小化、最大化 / 还原及关闭按钮，窗口边缘可缩放。关闭窗口时后台继续连接。
+顶部已与软件融合，空白区域可拖动和双击最大化，右侧保留最小化、最大化 / 还原及关闭按钮，窗口边缘可缩放。关闭窗口时后台继续连接。右上角的更新图标在发现新版本时变红，点击进入软件更新页。相邻的 GitHub 图标打开项目主页。
 
 “偏好设置 → 外观与主题”提供跟随系统、浅色、深色，支持点击 / 拖动二维色盘与色相条，或使用预设色和 HEX 输入。选择后立即预览，点击“保存外观”后持久化；草稿不会被后台轮询覆盖。
 
@@ -72,8 +72,8 @@ Oryumo Connect 0.1.4 的 Windows、macOS 和 Linux 图形客户端使用相同�
 
 | 处理器 | 使用方式 |
 | --- | --- |
-| Apple M 系列 | 首选 [macOS aarch64 DMG](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-macos-aarch64.dmg)，也提供[便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-macos-aarch64.zip) |
-| Intel | [macOS x86_64 DMG](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-macos-x86_64.dmg) 或 [ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-macos-x86_64.zip) |
+| Apple M 系列 | 首选 [macOS aarch64 DMG](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.6/OryumoConnect-macos-aarch64.dmg)，也提供[便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.6/OryumoConnect-macos-aarch64.zip) |
+| Intel | [macOS x86_64 DMG](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.6/OryumoConnect-macos-x86_64.dmg) 或 [ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.6/OryumoConnect-macos-x86_64.zip) |
 
 ### 安装并连接
 
@@ -90,7 +90,7 @@ macOS 在「偏好设置 → 软件更新」检查并安装更新。旧账户绑
 
 ## 四、Linux 客户端
 
-Linux 图形桌面请下载 [x86_64 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-linux-x86_64.zip) 或 [ARM64 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.5/OryumoConnect-linux-aarch64.zip)，完整解压到当前用户可写的固定目录，运行 `./oryumo-connect`。本版以 Ubuntu 24.04 为构建基线。桌面需提供 OpenGL、中文字体和已解锁的 Secret Service 密钥环。Ubuntu 可安装 `libsecret-tools gnome-keyring fonts-noto-cjk zenity xdg-utils`。配置导入也支持 KDE 的 kdialog，SSH 使用系统终端和 OpenSSH，远程桌面使用 FreeRDP 或 Remmina。
+Linux 图形桌面请下载 [x86_64 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.6/OryumoConnect-linux-x86_64.zip) 或 [ARM64 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.6/OryumoConnect-linux-aarch64.zip)，完整解压到当前用户可写的固定目录，运行 `./oryumo-connect`。本版以 Ubuntu 24.04 为构建基线。桌面需提供 OpenGL、中文字体和已解锁的 Secret Service 密钥环。Ubuntu 可安装 `libsecret-tools gnome-keyring fonts-noto-cjk zenity xdg-utils`。配置导入也支持 KDE 的 kdialog，SSH 使用系统终端和 OpenSSH，远程桌面使用 FreeRDP 或 Remmina。
 
 无图形环境可使用命令行 Agent，构建需要 Go 1.26+。
 

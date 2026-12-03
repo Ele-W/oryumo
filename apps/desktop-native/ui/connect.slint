@@ -39,10 +39,9 @@ export component ConnectWindow inherits Window {
     // 自绘融合标题栏由系统移动区域接管拖动，边缘缩放继续交给 Windows 后端。
     no-frame: true; resize-border-width: 5px;
     preferred-width: 1160px; preferred-height: 800px; min-width: 960px; min-height: 640px;
-    // 同一套布局按平台选用本地中文字体。
-    in property <string> ui-font: "Microsoft YaHei UI";
+    // 三端全部文字优先使用系统安装的简体苹方，缺字或无此字体时由文本引擎回退。
     // 窗口底层留透明，外框统一裁切标题栏、侧栏和正文，最大化时铺满可用工作区。
-    background: transparent; default-font-family: root.ui-font; default-font-size: 13px;
+    background: transparent; default-font-family: "PingFang SC"; default-font-size: 13px;
     private property <length> frame-radius: root.maximized ? 0px : 14px;
     // 品牌区和服务器侧栏共用宽度，使两列从窗口顶边一直对齐到底部。
     in-out property <bool> native-frame;
@@ -57,6 +56,7 @@ export component ConnectWindow inherits Window {
     callback pick-color(float, float, float);
     callback preview-appearance();
     callback close-window();
+    callback open-repository();
     in-out property <bool> dark <=> Theme.dark;
     in-out property <color> accent <=> Theme.accent;
     in-out property <color> accent-text <=> Theme.accent-text;
@@ -168,6 +168,15 @@ export component ConnectWindow inherits Window {
                     }
                     // 留白独占剩余宽度，拖动命中区域与页签、系统按钮没有重叠。
                     TitleDragArea { enabled: !root.native-frame; horizontal-stretch: 1; toggle-maximized => { root.maximized = !root.maximized; } }
+                    // 更新入口进入偏好设置，安装仍需用户确认；红色与无障碍名称同时提示新版本。
+                    WindowButton {
+                        width: 36px; glyph-size: 17px; glyph: @image-url("assets/icons/Download.svg");
+                        label: root.available-version.is-empty ? "检查软件更新" : "发现新版本 " + root.available-version;
+                        ink: root.available-version.is-empty ? #111111 : (root.dark ? #ff696e : #d52735);
+                        light-backing: root.dark && root.available-version.is-empty;
+                        clicked => { root.settings-tab = 3; root.page = 4; if root.available-version.is-empty && !root.busy { root.update(); } }
+                    }
+                    WindowButton { width: 36px; glyph-size: 18px; label: "打开 GitHub 项目主页"; glyph: @image-url("assets/icons/GitHub.svg"); clicked => { root.open-repository(); } }
                     WindowButton { label: "最小化"; glyph: @image-url("assets/icons/Minus.svg"); clicked => { root.minimized = true; } }
                     WindowButton { label: root.maximized ? "还原窗口" : "最大化"; glyph: root.maximized ? @image-url("assets/icons/Copy.svg") : @image-url("assets/icons/Square.svg"); clicked => { root.maximized = !root.maximized; } }
                     WindowButton { label: "关闭窗口，后台保持连接"; glyph: @image-url("assets/icons/X.svg"); close-button: true; clicked => { root.close-window(); } }
@@ -198,7 +207,7 @@ export component ConnectWindow inherits Window {
                         Caption { text: root.online-count + " / " + root.server-count + " 台服务器在线"; }
                         Rectangle { height: 1px; background: Theme.line; }
                         NavItem { text: "偏好设置"; glyph: @image-url("assets/icons/Settings.svg"); selected: root.page == 4; clicked => { root.page = 4; } }
-                        Caption { text: "Oryumo Connect · v" + root.version; font-size: 11px; }
+                        Caption { text: "v" + root.version; font-size: 11px; }
                     }
                 }
                 Rectangle { width: 1px; background: Theme.line; }
@@ -214,7 +223,7 @@ export component ConnectWindow inherits Window {
                                 VerticalLayout {
                                     spacing: 4px; horizontal-stretch: 1;
                                     Title { text: root.page == 0 ? (root.selected-server.is-empty ? "添加服务器" : "连接概览") : root.page == 1 ? "隧道工作台" : root.page == 2 ? "连接诊断" : root.page == 3 ? "连接日志" : "偏好设置"; font-size: 29px; }
-                                    Caption { text: root.page == 4 ? "管理工作台外观、服务器配置与启动方式" : "设备  " + root.hostname; }
+                                    if root.page != 4: Caption { text: "设备  " + root.hostname; }
                                 }
                                 if root.page == 1: PrimaryButton { text: "一键诊断"; glyph: @image-url("assets/icons/Activity.svg"); max-height: 36px; vertical-stretch: 0; enabled: !root.busy; clicked => { root.diagnose(""); } }
                                 Button { text: "刷新"; glyph: @image-url("assets/icons/RotateCw.svg"); max-height: 36px; enabled: !root.busy; vertical-stretch: 0; clicked => { root.refresh(); } }
@@ -411,7 +420,7 @@ export component ConnectWindow inherits Window {
                                     height: appearance-layout.min-height;
                                     appearance-layout := VerticalLayout {
                                         padding: 24px; spacing: 20px;
-                                        SectionHeading { glyph: @image-url("assets/icons/Palette.svg"); heading: "窗口外观"; description: "选择明暗模式和主题色，保存后下次启动继续使用。"; }
+                                        SectionHeading { glyph: @image-url("assets/icons/Palette.svg"); heading: "窗口外观"; }
                                         HorizontalLayout {
                                             spacing: 10px;
                                             for mode[index] in ["跟随系统", "浅色", "深色"]: Button { text: mode; accented: root.appearance-mode == index; clicked => { root.appearance-mode = index; root.appearance-dirty = true; root.preview-appearance(); } }
@@ -443,7 +452,7 @@ export component ConnectWindow inherits Window {
                                                 Button { text: "恢复默认主题色"; clicked => { root.accent-input = ""; root.appearance-dirty = true; root.preview-appearance(); } }
                                             }
                                         }
-                                        HorizontalLayout { PrimaryButton { text: root.appearance-dirty ? "保存外观" : "外观已保存"; enabled: !root.busy && root.appearance-dirty; clicked => { root.save-appearance(); } } Caption { text: root.appearance-dirty ? "当前为预览效果，点击保存应用设置" : "外观设置已应用"; vertical-alignment: center; } Rectangle { horizontal-stretch: 1; } }
+                                        HorizontalLayout { PrimaryButton { text: root.appearance-dirty ? "保存外观" : "外观已保存"; enabled: !root.busy && root.appearance-dirty; clicked => { root.save-appearance(); } } Rectangle { horizontal-stretch: 1; } }
                                     }
                                 }
                                 if root.settings-tab == 2: Panel {
