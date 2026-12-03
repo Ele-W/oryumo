@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,11 +17,15 @@ import (
 
 // binding 只持久化到当前系统用户的受保护凭据存储。
 type binding struct {
+	Mode     string             `json:"mode,omitempty"`
 	Owner    string             `json:"owner"`
 	DeviceID string             `json:"device_id"`
 	Token    string             `json:"token"`
 	Profile  desktopnet.Profile `json:"profile"`
 }
+
+// UpgradePauseFile 在程序更新后恢复各服务器原有暂停状态，读取后只消费一次。
+const UpgradePauseFile = "upgrade-paused.once"
 
 // Manager 不保存 UI Cookie；每次读取或控制私有资源都重新验证当前绑定账户。
 type Manager struct {
@@ -51,7 +57,7 @@ func newManager(ctx context.Context, dir string, shutdown context.CancelFunc, re
 	plain, err := readBinding(dir)
 	if err == nil {
 		var saved binding
-		if json.Unmarshal(plain, &saved) != nil || saved.Owner == "" || len(saved.Token) != 64 {
+		if json.Unmarshal(plain, &saved) != nil || len(saved.Token) != 64 || len(saved.DeviceID) != 64 || (saved.Mode != "device_key" && (saved.Mode != "" || saved.Owner == "")) {
 			m.loadError = "本机绑定记录无效，请明确执行本地重置"
 			return m, nil
 		}
@@ -60,6 +66,12 @@ func newManager(ctx context.Context, dir string, shutdown context.CancelFunc, re
 			return m, nil
 		}
 		m.bound = &saved
+		if data, err := os.ReadFile(filepath.Join(dir, UpgradePauseFile)); err == nil && string(data) == "paused" {
+			resume = false
+			if err := os.Remove(filepath.Join(dir, UpgradePauseFile)); err != nil {
+				return nil, err
+			}
+		}
 		if resume {
 			m.start()
 		}
@@ -71,6 +83,10 @@ func newManager(ctx context.Context, dir string, shutdown context.CancelFunc, re
 
 // Handle 的公开 presence 只返回服务存在和是否绑定，不返回账户、设备名、状态和日志。
 func (m *Manager) Handle(req Request) Response {
+	// 诊断与工作台仅复制当前绑定，不在网络等待期间占用启停操作锁。
+	if req.Operation == "key-workspace" || req.Operation == "key-diagnose" {
+		return m.handleWorkbench(req)
+	}
 	m.operation.Lock()
 	defer m.operation.Unlock()
 	if req.Operation == "presence" {
@@ -86,6 +102,10 @@ func (m *Manager) Handle(req Request) Response {
 			return Response{Error: err.Error()}
 		}
 		return Response{}
+	}
+	// 密钥模式受当前系统用户 IPC 权限保护；已有账户绑定继续要求服务器会话证明。
+	if strings.HasPrefix(req.Operation, "key-") {
+		return m.handleKey(req)
 	}
 	profile, err := desktopnet.Normalize(req.Profile)
 	if err != nil {
@@ -206,8 +226,13 @@ func (m *Manager) bind(profile desktopnet.Profile, proof desktopnet.Proof, owner
 		return errors.New("设备登记码与当前账户不一致")
 	}
 	saved := &binding{Owner: owner, DeviceID: enrolled.DeviceID, Token: enrolled.Token, Profile: profile}
+	return m.saveBinding(saved)
+}
+
+// saveBinding 共用当前平台的安全存储，密钥模式与账户模式都不写入明文设备令牌。
+func (m *Manager) saveBinding(saved *binding) error {
 	plain, _ := json.Marshal(saved)
-	if err = writeBinding(m.dir, plain); err != nil {
+	if err := writeBinding(m.dir, plain); err != nil {
 		return err
 	}
 	m.mu.Lock()
@@ -314,7 +339,8 @@ func (m *Manager) reset() error {
 
 // appendLog 由状态锁保护，限制最多一百条，不记录目标、Cookie 或设备令牌。
 func (m *Manager) appendLog(message string) {
-	m.logs = append(m.logs, LogEntry{Time: time.Now().Unix(), Message: message})
+	now := time.Now()
+	m.logs = append(m.logs, LogEntry{Time: now.Unix(), DisplayTime: now.Format("2006-01-02 15:04:05"), Message: message})
 	if len(m.logs) > 100 {
 		m.logs = append([]LogEntry{}, m.logs[len(m.logs)-100:]...)
 	}

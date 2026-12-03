@@ -3,6 +3,7 @@ package desktopnet
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -41,15 +42,15 @@ type Response struct {
 	Body   string `json:"body"`
 }
 
-// Normalize 拒绝用户名、路径和查询片段，HTTP 开发例外只接受明确回环 IP。
+// Normalize 同时接受 HTTP 与 HTTPS 管理入口，Agent 的明文例外仍只接受明确回环 IP。
 func Normalize(p Profile) (Profile, error) {
 	p.Server = strings.TrimSuffix(strings.TrimSpace(p.Server), "/")
 	u, err := url.Parse(p.Server)
 	if err != nil || u.Host == "" || u.Path != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return p, errors.New("服务器地址必须为不带路径的 HTTP/HTTPS 来源")
 	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && p.InsecureLoopback && wire.LoopbackAddress(u.Host)) {
-		return p, errors.New("远程登录必须使用 HTTPS；HTTP 仅限明确回环地址的本地验证")
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return p, errors.New("服务器地址必须使用 HTTP 或 HTTPS")
 	}
 	if p.InsecureLoopback && !wire.LoopbackAddress(p.Bridge) {
 		return p, errors.New("开发明文 Bridge 必须为明确的回环 IP")
@@ -92,7 +93,12 @@ func HTTP(p Profile) (*http.Client, error) {
 
 // Call 对响应大小设限；错误响应也只能是脱敏 API 结果，不暴露本机路径。
 func Call(client *http.Client, p Profile, proof Proof, method, path, body, account string) (Response, error) {
-	r, err := http.NewRequest(method, p.Server+"/api/v2"+path, bytes.NewBufferString(body))
+	return CallContext(context.Background(), client, p, proof, method, path, body, account)
+}
+
+// CallContext 允许诊断与工作台使用总超时，沿用固定来源、凭据隔离和响应体大小限制。
+func CallContext(ctx context.Context, client *http.Client, p Profile, proof Proof, method, path, body, account string) (Response, error) {
+	r, err := http.NewRequestWithContext(ctx, method, p.Server+"/api/v2"+path, bytes.NewBufferString(body))
 	if err != nil {
 		return Response{}, errors.New("请求参数无效")
 	}
@@ -189,6 +195,9 @@ func Allowed(method, path string) bool {
 	if method == "POST" && (path == "/tunnels" || path == "/devices" || path == "/auth/logout") {
 		return true
 	}
+	if method == "GET" && deviceWorkspacePath.MatchString(path) {
+		return true
+	}
 	if tunnelPath.MatchString(path) {
 		return method == "GET" || (method == "PATCH" && !strings.HasSuffix(path, "/revisions"))
 	}
@@ -197,6 +206,7 @@ func Allowed(method, path string) bool {
 
 var tunnelPath = regexp.MustCompile(`^/tunnels/[a-f0-9]{64}(/revisions)?$`)
 var devicePath = regexp.MustCompile(`^/devices/[a-f0-9]{64}/(revoke|enrollment)$`)
+var deviceWorkspacePath = regexp.MustCompile(`^/devices/[a-f0-9]{64}/tunnels$`)
 
 // Request 始终使用登录后固定的账户范围，认证失败时丢弃该内存客户端。
 func (c *Client) Request(method, path, body string) (Response, error) {

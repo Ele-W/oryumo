@@ -1,0 +1,620 @@
+use crate::bridge::{Bridge, Failure};
+use crate::state::{Action, Appearance, Changes, Profile, Workspace};
+use serde_json::json;
+use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel, Weak};
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::Duration;
+
+slint::include_modules!();
+
+/// 交互任务与定时轮询共用工作线程，网络等待不会占用原生界面线程。
+struct Job {
+    action: Action,
+    interactive: bool,
+}
+
+/// Windows 窗口沿用当前用户数据目录，自启仅后台模式不会创建图形窗口。
+pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let mut state_dir: Option<OsString> = None;
+    let mut ready_path = None;
+    let mut startup = String::new();
+    let mut args = std::env::args_os().skip(1);
+    while let Some(flag) = args.next() {
+        let value = args.next().ok_or("启动参数缺少值")?;
+        if flag == "--state-dir" && state_dir.is_none() {
+            state_dir = Some(value);
+        } else if flag == "--update-ready" && ready_path.is_none() {
+            ready_path = Some(PathBuf::from(value));
+        } else if flag == "--startup-mode" && startup.is_empty() {
+            startup = value.to_string_lossy().into_owned();
+        } else {
+            return Err("启动参数无效".into());
+        }
+    }
+    let agent = std::env::current_exe()?.with_file_name(if cfg!(windows) {
+        "oryumo-agent.exe"
+    } else {
+        "oryumo-agent"
+    });
+    if !startup.is_empty() {
+        if startup != "background" && startup != "window" {
+            return Err("自启模式无效".into());
+        }
+        let mut bridge = Bridge::launch(&agent, state_dir.as_deref())
+            .map_err(|error| error.message().to_owned())?;
+        bridge
+            .call::<()>(json!({"operation":"start_saved"}))
+            .map_err(|error| error.message().to_owned())?;
+        if startup == "background" {
+            return Ok(());
+        }
+    }
+    let ui = ConnectWindow::new()?;
+    let (sender, jobs) = mpsc::channel();
+    let window = ui.as_weak();
+    let worker = std::thread::spawn(move || work(jobs, window, agent, state_dir, ready_path));
+    connect_actions(&ui, &sender);
+    send(&ui, &sender, Action::Boot);
+    let timer = Timer::default();
+    let window = ui.as_weak();
+    let updates = sender.clone();
+    timer.start(TimerMode::Repeated, Duration::from_secs(4), move || {
+        if let Some(ui) = window.upgrade()
+            && !ui.get_busy()
+            && !ui.get_polling()
+            && ui.get_confirmation().is_empty()
+        {
+            ui.set_polling(
+                updates
+                    .send(Job {
+                        action: Action::Refresh,
+                        interactive: false,
+                    })
+                    .is_ok(),
+            );
+        }
+    });
+    let result = ui.run();
+    drop(timer);
+    drop(ui);
+    drop(sender);
+    let _ = worker.join();
+    result?;
+    Ok(())
+}
+
+/// 输入草稿只在用户提交时复制，设备密钥从不写入状态模型或调试输出。
+fn profile(ui: &ConnectWindow) -> Profile {
+    Profile {
+        server: ui.get_server().trim().into(),
+        bridge: ui.get_bridge().trim().into(),
+        ca: ui.get_ca().trim().into(),
+        insecure_loopback: ui.get_insecure_loopback(),
+    }
+}
+
+/// 提交动作立即给出忙碌反馈，防止重复兑换、重复更新和重复打开系统工具。
+fn send(ui: &ConnectWindow, sender: &Sender<Job>, action: Action) {
+    if ui.get_busy() {
+        return;
+    }
+    ui.set_busy(true);
+    ui.set_failed(false);
+    ui.set_diagnosing(matches!(&action, Action::Diagnose { .. }));
+    ui.set_feedback(
+        if matches!(&action, Action::Diagnose { .. }) {
+            "正在逐项检查连接…"
+        } else if matches!(&action, Action::InstallUpdate) {
+            "正在下载并校验更新包…"
+        } else {
+            ""
+        }
+        .into(),
+    );
+    if sender
+        .send(Job {
+            action,
+            interactive: true,
+        })
+        .is_err()
+    {
+        ui.set_busy(false);
+        ui.set_failed(true);
+        ui.set_feedback("桌面后台已退出，请重新打开客户端".into());
+    }
+}
+
+/// 绑定有限操作，不允许界面提供程序路径、系统命令或任意网络探测目标。
+fn connect_actions(ui: &ConnectWindow, sender: &Sender<Job>) {
+    let window = ui.as_weak();
+    let tx = sender.clone();
+    ui.on_select_server(move |index| {
+        if let Some(ui) = window.upgrade()
+            && let Some(row) = ui.get_servers().row_data(index as usize)
+        {
+            ui.set_profile_dirty(false);
+            ui.set_device_key("".into());
+            send(&ui, &tx, Action::Select(row.id.to_string()));
+        }
+    });
+    let window = ui.as_weak();
+    let tx = sender.clone();
+    ui.on_save_profile(move || {
+        if let Some(ui) = window.upgrade() {
+            send(&ui, &tx, Action::Save(profile(&ui)));
+        }
+    });
+    let window = ui.as_weak();
+    let tx = sender.clone();
+    ui.on_connect(move || {
+        if let Some(ui) = window.upgrade() {
+            send(
+                &ui,
+                &tx,
+                Action::Connect {
+                    profile: profile(&ui),
+                    key: ui.get_device_key().to_string(),
+                },
+            );
+        }
+    });
+    let window = ui.as_weak();
+    let tx = sender.clone();
+    ui.on_server_action(move |operation| {
+        if let Some(ui) = window.upgrade() {
+            send(&ui, &tx, Action::Server(operation.to_string()));
+        }
+    });
+    let window = ui.as_weak();
+    let tx = sender.clone();
+    ui.on_refresh(move || {
+        if let Some(ui) = window.upgrade() {
+            send(&ui, &tx, Action::Refresh);
+        }
+    });
+    let window = ui.as_weak();
+    let tx = sender.clone();
+    ui.on_diagnose(move |id| {
+        if let Some(ui) = window.upgrade() {
+            ui.set_page(2);
+            send(
+                &ui,
+                &tx,
+                Action::Diagnose {
+                    tunnel_id: id.to_string(),
+                    profile: profile(&ui),
+                },
+            );
+        }
+    });
+    let window = ui.as_weak();
+    let tx = sender.clone();
+    ui.on_open_tunnel(move |id, kind, user| {
+        if let Some(ui) = window.upgrade() {
+            send(
+                &ui,
+                &tx,
+                Action::Open {
+                    tunnel_id: id.to_string(),
+                    kind: kind.to_string(),
+                    user: user.to_string(),
+                },
+            );
+        }
+    });
+    let window = ui.as_weak();
+    let tx = sender.clone();
+    ui.on_save_appearance(move || {
+        if let Some(ui) = window.upgrade() {
+            let modes = ["system", "light", "dark"];
+            send(
+                &ui,
+                &tx,
+                Action::Appearance(Appearance {
+                    mode: modes
+                        .get(ui.get_appearance_mode() as usize)
+                        .unwrap_or(&"system")
+                        .to_string(),
+                    accent: ui.get_accent_input().trim().into(),
+                }),
+            );
+        }
+    });
+    let window = ui.as_weak();
+    let tx = sender.clone();
+    ui.on_save_startup(move || {
+        if let Some(ui) = window.upgrade() {
+            send(
+                &ui,
+                &tx,
+                Action::Startup {
+                    enabled: ui.get_startup_enabled(),
+                    mode: if ui.get_startup_mode() == 1 {
+                        "window"
+                    } else {
+                        "background"
+                    }
+                    .into(),
+                },
+            );
+        }
+    });
+    let window = ui.as_weak();
+    let tx = sender.clone();
+    ui.on_update(move || {
+        if let Some(ui) = window.upgrade() {
+            if ui.get_available_version().is_empty() {
+                send(&ui, &tx, Action::CheckUpdate);
+            } else {
+                ui.set_confirmation("update".into());
+            }
+        }
+    });
+    let window = ui.as_weak();
+    let tx = sender.clone();
+    ui.on_confirm(move |operation| {
+        if let Some(ui) = window.upgrade() {
+            let action = match operation.as_str() {
+                "remove" => Action::Remove,
+                "shutdown" => Action::StopAll,
+                "reset_legacy" => Action::ResetLegacy,
+                "update" => Action::InstallUpdate,
+                _ => return,
+            };
+            send(&ui, &tx, action);
+        }
+    });
+    let window = ui.as_weak();
+    ui.on_filter_tunnels(move || {
+        if let Some(ui) = window.upgrade() {
+            filter_tunnels(&ui);
+        }
+    });
+    let window = ui.as_weak();
+    ui.on_copy_address(move |value| {
+        if let Some(ui) = window.upgrade() {
+            copy(&ui, value.to_string(), "访问地址已复制");
+        }
+    });
+    let window = ui.as_weak();
+    ui.on_copy_report(move || {
+        if let Some(ui) = window.upgrade() {
+            let lines: Vec<_> = ui
+                .get_diagnostics()
+                .iter()
+                .map(|row| {
+                    format!(
+                        "{}｜{}｜{}（{}）",
+                        row.label, row.title, row.message, row.duration
+                    )
+                })
+                .collect();
+            copy(&ui, lines.join("\n"), "诊断报告已复制");
+        }
+    });
+}
+
+/// 系统剪贴板只接收当前界面可见的地址或脱敏报告，不读取原始后台日志文件。
+fn copy(ui: &ConnectWindow, text: String, notice: &str) {
+    match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(text)) {
+        Ok(()) => {
+            ui.set_feedback(notice.into());
+            ui.set_failed(false);
+        }
+        Err(_) => {
+            ui.set_feedback("无法访问系统剪贴板，请稍后重试".into());
+            ui.set_failed(true);
+        }
+    }
+}
+
+/// 后台状态保存在工作线程，窗口退出只关闭桥接会话，独立 Agent 继续运行。
+fn work(
+    jobs: Receiver<Job>,
+    window: Weak<ConnectWindow>,
+    agent: PathBuf,
+    state: Option<OsString>,
+    mut ready: Option<PathBuf>,
+) {
+    let mut bridge = None;
+    let mut workspace = Workspace::default();
+    for job in jobs {
+        let marker = if matches!(&job.action, Action::Boot) {
+            ready.take()
+        } else {
+            None
+        };
+        let result = (|| {
+            if bridge.is_none() {
+                bridge = Some(Bridge::launch(&agent, state.as_deref())?);
+            }
+            workspace.execute(bridge.as_mut().unwrap(), job.action)
+        })();
+        if matches!(&result, Err(Failure::Connection)) {
+            bridge = None;
+        }
+        let snapshot = workspace.clone();
+        if window
+            .upgrade_in_event_loop(move |ui| {
+                present(&ui, snapshot, result, job.interactive, marker)
+            })
+            .is_err()
+        {
+            break;
+        }
+    }
+}
+
+/// 搜索与筛选完全使用当前服务器的已读取数据，不因为输入文字发出网络请求。
+fn filter_tunnels(ui: &ConnectWindow) {
+    let query = ui.get_tunnel_query().trim().to_lowercase();
+    let filter = ui.get_tunnel_filter();
+    let rows: Vec<_> = ui
+        .get_all_tunnels()
+        .iter()
+        .filter(|row| {
+            let protocol = row.protocol.as_str();
+            let matches = match filter {
+                1 => protocol == "TCP",
+                2 => protocol == "HTTP",
+                3 => !row.ready && row.enabled,
+                _ => true,
+            };
+            matches
+                && format!("{} {} {}", row.name, row.target, row.address)
+                    .to_lowercase()
+                    .contains(&query)
+        })
+        .collect();
+    ui.set_tunnels(ModelRc::new(VecModel::from(rows)));
+}
+
+/// 转换经过原生层验证的工作台数据，草稿输入不会被定时轮询覆盖。
+fn present(
+    ui: &ConnectWindow,
+    state: Workspace,
+    result: Result<Changes, Failure>,
+    interactive: bool,
+    marker: Option<PathBuf>,
+) {
+    let changes = result.as_ref().ok();
+    if !ui.get_profile_dirty()
+        || changes.is_some_and(|value| value.profile_saved || value.clear_key)
+    {
+        ui.set_server(state.profile.server.clone().into());
+        ui.set_bridge(state.profile.bridge.clone().into());
+        ui.set_ca(state.profile.ca.clone().into());
+        ui.set_insecure_loopback(state.profile.insecure_loopback);
+        ui.set_profile_dirty(false);
+    }
+    ui.set_version(env!("CARGO_PKG_VERSION").into());
+    ui.set_hostname(state.hostname.into());
+    ui.set_bound(state.local.bound);
+    ui.set_legacy_binding(state.legacy_binding);
+    ui.set_connected(state.local.connected);
+    ui.set_running(state.local.running);
+    ui.set_mismatch(state.local.different_account);
+    ui.set_local_error(state.local.error.into());
+    ui.set_device_id(state.local.device_id.into());
+    ui.set_workspace_error(state.workspace_error.into());
+    ui.set_workspace_loaded(state.checked_at > 0);
+    ui.set_available_version(state.available_version.into());
+    let mut servers: Vec<_> = state
+        .servers
+        .iter()
+        .map(|server| ServerRow {
+            id: server.id.clone().into(),
+            label: format!(
+                "{} · {}",
+                server.name,
+                if server.status.connected {
+                    "在线"
+                } else if server.status.running {
+                    "连接中"
+                } else {
+                    "已暂停"
+                }
+            )
+            .into(),
+        })
+        .collect();
+    servers.push(ServerRow {
+        id: "".into(),
+        label: "＋ 添加服务器".into(),
+    });
+    let index = servers
+        .iter()
+        .position(|server| server.id.as_str() == state.selected)
+        .unwrap_or(servers.len() - 1);
+    let labels: Vec<_> = servers.iter().map(|server| server.label.clone()).collect();
+    if !ui.get_servers().iter().eq(servers.iter().cloned()) {
+        ui.set_server_labels(ModelRc::new(VecModel::from(labels)));
+        ui.set_servers(ModelRc::new(VecModel::from(servers)));
+    }
+    ui.set_selected_server(index as i32);
+    ui.set_online_count(
+        state
+            .servers
+            .iter()
+            .filter(|value| value.status.connected)
+            .count() as i32,
+    );
+    ui.set_server_count(state.servers.len() as i32);
+    let rows: Vec<_> = state
+        .tunnels
+        .iter()
+        .map(|tunnel| TunnelRow {
+            id: tunnel.id.clone().into(),
+            name: tunnel.name.clone().into(),
+            protocol: tunnel.protocol.to_uppercase().into(),
+            target: tunnel.target.clone().into(),
+            address: tunnel.address().into(),
+            state: tunnel.state_label(state.local.connected).into(),
+            detail: tunnel.last_error.clone().into(),
+            enabled: tunnel.enabled,
+            ready: tunnel.ready(state.local.connected),
+            version: format!(
+                "配置版本 {} · 已生效 {}",
+                tunnel.version, tunnel.applied_version
+            )
+            .into(),
+            shortcut: if tunnel.protocol == "tcp" && tunnel.target.ends_with(":3389") {
+                1
+            } else if tunnel.protocol == "tcp" && tunnel.target.ends_with(":22") {
+                2
+            } else {
+                0
+            },
+        })
+        .collect();
+    ui.set_tunnel_count(rows.len() as i32);
+    ui.set_running_count(rows.iter().filter(|row| row.ready).count() as i32);
+    if !ui.get_all_tunnels().iter().eq(rows.iter().cloned()) {
+        ui.set_all_tunnels(ModelRc::new(VecModel::from(rows)));
+        filter_tunnels(ui);
+    }
+    let logs: Vec<_> = state
+        .local
+        .logs
+        .iter()
+        .rev()
+        .take(50)
+        .map(|entry| LogRow {
+            time: if entry.display_time.is_empty() {
+                entry.time.to_string()
+            } else {
+                entry.display_time.clone()
+            }
+            .into(),
+            message: entry.message.clone().into(),
+        })
+        .collect();
+    ui.set_logs(ModelRc::new(VecModel::from(logs)));
+    if !ui.get_appearance_dirty() || changes.is_some_and(|value| value.appearance_saved) {
+        ui.set_appearance_mode(match state.appearance.mode.as_str() {
+            "light" => 1,
+            "dark" => 2,
+            _ => 0,
+        });
+        ui.set_accent_input(state.appearance.accent.clone().into());
+        ui.set_appearance_dirty(false);
+    }
+    ui.set_dark(
+        state.appearance.mode == "dark" || (state.appearance.mode == "system" && state.system_dark),
+    );
+    ui.invoke_apply_theme();
+    let accent = state.appearance.accent.trim_start_matches('#');
+    let color = u32::from_str_radix(accent, 16).unwrap_or(0x6755d8);
+    ui.set_accent(slint::Color::from_argb_encoded(0xff000000 | color));
+    // 任意自定义主题色都选择可读的黑白前景，避免浅色按钮出现白字不可见。
+    let luminance = [
+        ((color >> 16) & 255) as f64 / 255.0,
+        ((color >> 8) & 255) as f64 / 255.0,
+        (color & 255) as f64 / 255.0,
+    ]
+    .map(|channel| {
+        if channel <= 0.04045 {
+            channel / 12.92
+        } else {
+            ((channel + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    let luminance = luminance[0] * 0.2126 + luminance[1] * 0.7152 + luminance[2] * 0.0722;
+    ui.set_accent_text(slint::Color::from_argb_encoded(
+        if 1.05 / (luminance + 0.05) >= 4.5 {
+            0xffffffff
+        } else {
+            0xff111111
+        },
+    ));
+    if !ui.get_startup_dirty() || changes.is_some_and(|value| value.startup_saved) {
+        ui.set_startup_enabled(state.startup.enabled);
+        ui.set_startup_mode(if state.startup.mode == "window" { 1 } else { 0 });
+        ui.set_startup_dirty(false);
+    }
+    ui.set_startup_supported(state.startup.supported);
+    ui.set_startup_needs_update(state.startup.needs_update);
+    if let Some(report) = state.report {
+        ui.set_diagnostic_time(report.checked_at_text.into());
+        let failed = report
+            .items
+            .iter()
+            .filter(|item| item.status == "failed")
+            .count();
+        let warnings = report
+            .items
+            .iter()
+            .filter(|item| item.status == "warning")
+            .count();
+        ui.set_diagnostic_summary(
+            if failed > 0 {
+                format!("发现 {failed} 项问题")
+            } else if warnings > 0 {
+                "检查完成，有事项需要留意".into()
+            } else {
+                "检查完成".into()
+            }
+            .into(),
+        );
+        let rows: Vec<_> = report
+            .items
+            .iter()
+            .map(|item| DiagnosticRow {
+                id: item.id.clone().into(),
+                title: item.title.clone().into(),
+                status: item.status.clone().into(),
+                label: match item.status.as_str() {
+                    "passed" => "通过",
+                    "failed" => "失败",
+                    "warning" => "注意",
+                    _ => "未检查",
+                }
+                .into(),
+                message: item.message.clone().into(),
+                duration: format!("{} ms", item.duration_ms).into(),
+            })
+            .collect();
+        ui.set_diagnostics(ModelRc::new(VecModel::from(rows)));
+    } else {
+        ui.set_diagnostics(ModelRc::new(VecModel::from(Vec::<DiagnosticRow>::new())));
+    }
+    match result {
+        Ok(changes) => {
+            if interactive {
+                ui.set_feedback(changes.notice.into());
+                ui.set_failed(false);
+            }
+            if changes.clear_key {
+                ui.set_device_key("".into());
+            }
+            if changes.booted
+                && state.version == env!("CARGO_PKG_VERSION")
+                && let Some(path) = marker
+            {
+                let _ = std::fs::OpenOptions::new()
+                    .create_new(true)
+                    .write(true)
+                    .open(path)
+                    .and_then(|mut file| {
+                        use std::io::Write;
+                        file.write_all(env!("CARGO_PKG_VERSION").as_bytes())
+                    });
+            }
+            if changes.quit {
+                let _ = slint::quit_event_loop();
+            }
+        }
+        Err(error) => {
+            ui.set_failed(true);
+            ui.set_feedback(error.message().into());
+        }
+    }
+    if interactive {
+        ui.set_busy(false);
+        ui.set_diagnosing(false);
+    } else {
+        ui.set_polling(false);
+    }
+}

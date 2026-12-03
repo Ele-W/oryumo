@@ -47,6 +47,41 @@ func (s *Store) Tunnel(ctx context.Context, owner, id string) (domain.Tunnel, er
 	return scanTunnel(s.db.QueryRowContext(ctx, `SELECT `+tunnelColumns+` FROM tunnels WHERE id=? AND owner_user_id=?`, id, owner))
 }
 
+// DeviceWorkspace 在数据库查询中同时限制账户和设备，越权设备与不存在设备返回相同错误。
+func (s *Store) DeviceWorkspace(ctx context.Context, owner, deviceID string) (domain.DeviceWorkspace, error) {
+	var id string
+	if err := s.db.QueryRowContext(ctx, `SELECT id FROM devices WHERE id=? AND owner_user_id=?`, deviceID, owner).Scan(&id); err != nil {
+		return domain.DeviceWorkspace{}, resourceError(err)
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT `+tunnelColumns+` FROM tunnels WHERE owner_user_id=? AND device_id=? ORDER BY created_at DESC,id`, owner, id)
+	if err != nil {
+		return domain.DeviceWorkspace{}, err
+	}
+	defer rows.Close()
+	workspace := domain.DeviceWorkspace{DeviceID: id, Items: []domain.Tunnel{}, CheckedAt: time.Now().Unix()}
+	for rows.Next() {
+		tunnel, err := scanTunnel(rows)
+		if err != nil {
+			return domain.DeviceWorkspace{}, err
+		}
+		workspace.Items = append(workspace.Items, tunnel)
+	}
+	return workspace, rows.Err()
+}
+
+// DeviceKeyWorkspace 根据有效设备令牌推导账户和设备，调用者不能通过参数切换读取对象。
+func (s *Store) DeviceKeyWorkspace(ctx context.Context, token string) (domain.DeviceWorkspace, error) {
+	id, err := s.DeviceIdentity(ctx, token)
+	if err != nil {
+		return domain.DeviceWorkspace{}, err
+	}
+	var owner string
+	if err := s.db.QueryRowContext(ctx, `SELECT owner_user_id FROM device_credentials WHERE device_id=? AND token_hash=?`, id, auth.Digest(token)).Scan(&owner); err != nil {
+		return domain.DeviceWorkspace{}, resourceError(err)
+	}
+	return s.DeviceWorkspace(ctx, owner, id)
+}
+
 // revision 在同一事务写入配置快照、待处理事件和脱敏审计。
 func revision(ctx context.Context, tx *sql.Tx, owner, action string, t domain.Tunnel) error {
 	b, err := json.Marshal(t)

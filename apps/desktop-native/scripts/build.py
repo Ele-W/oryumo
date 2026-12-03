@@ -85,6 +85,8 @@ def windows_bundle(stage, client, env, version, platform_asset):
     shutil.copyfile(ROOT / "COPYING", stage / "COPYING")
     make_manifest(stage / "desktop-release.json", version, platform_asset)
     build_agent(stage / "oryumo-agent.exe", version, {**env, "CGO_ENABLED": "0"})
+    # 发布前检查实际 PE 依赖，确保普通 Windows 用户无需另装 C++ 运行库。
+    run("go", "run", APP / "scripts" / "verify_windows.go", stage / "oryumo-connect.exe", stage / "oryumo-agent.exe", env=env)
     return stage
 
 
@@ -106,7 +108,13 @@ def main():
     target = next(line.split()[1] for line in subprocess.check_output(
         ["rustc", "-vV"], text=True
     ).splitlines() if line.startswith("host: "))
-    run("cargo", "build", "--release", "--locked", "--target", target, cwd=APP)
+    # Windows 静态链接 C 运行库，保持 ZIP 和当前用户级安装器可独立运行。
+    if system == "Windows":
+        if "CARGO_ENCODED_RUSTFLAGS" in env:
+            env["CARGO_ENCODED_RUSTFLAGS"] += "\x1f-C\x1ftarget-feature=+crt-static"
+        else:
+            env["RUSTFLAGS"] = (env.get("RUSTFLAGS", "") + " -C target-feature=+crt-static").strip()
+    run("cargo", "build", "--release", "--locked", "--target", target, cwd=APP, env=env)
     suffix = ".exe" if system == "Windows" else ""
     client = Path(package["target_directory"]) / target / "release" / ("oryumo-connect" + suffix)
     arch = target.split("-")[0]

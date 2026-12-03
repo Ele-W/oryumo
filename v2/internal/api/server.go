@@ -61,12 +61,15 @@ func New(service *application.Service, cfg Config) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{service: service, config: cfg, mux: http.NewServeMux(), attempts: map[string]attempt{}, dummyHash: hash}
+	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("POST /api/v2/auth/login", s.login)
 	s.mux.HandleFunc("POST /api/v2/devices/enroll", s.enroll)
 	s.mux.HandleFunc("GET /api/v2/agent/identity", s.deviceIdentity)
+	s.mux.HandleFunc("GET /api/v2/agent/tunnels", s.deviceKeyWorkbench)
 	s.mux.HandleFunc("GET /api/v2/session", s.protected(s.session))
 	s.mux.HandleFunc("POST /api/v2/auth/logout", s.protected(s.logout))
 	s.mux.HandleFunc("GET /api/v2/devices", s.protected(s.devices))
+	s.mux.HandleFunc("GET /api/v2/devices/{id}/tunnels", s.protected(s.deviceWorkbench))
 	s.mux.HandleFunc("POST /api/v2/devices", s.protected(s.createDevice))
 	s.mux.HandleFunc("POST /api/v2/devices/{id}/enrollment", s.protected(s.renewEnrollment))
 	s.mux.HandleFunc("POST /api/v2/devices/{id}/revoke", s.protected(s.revokeDevice))
@@ -89,7 +92,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
-	if strings.HasPrefix(r.URL.Path, "/api/") {
+	if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/healthz" {
 		w.Header().Set("Cache-Control", "no-store")
 		r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
 		// 绑定公开 Host 防止 DNS 重绑定；反向代理应保留公开 Host。

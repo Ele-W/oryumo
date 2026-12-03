@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Ele-W/oryumo/v2/internal/desktopnet"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
 )
 
 // Request 不接受可信所有者字段，绑定账户只能通过服务器验证的会话推导。
@@ -21,6 +22,7 @@ type Request struct {
 	Proof          desktopnet.Proof   `json:"proof"`
 	EnrollmentCode string             `json:"enrollment_code,omitempty"`
 	ConfirmReset   bool               `json:"confirm_reset,omitempty"`
+	TunnelID       string             `json:"tunnel_id,omitempty"`
 }
 
 // Status 只在账户证明通过后返回；不匹配时响应中没有旧账户的设备和日志。
@@ -34,12 +36,15 @@ type Status struct {
 	Error            string     `json:"error,omitempty"`
 }
 type LogEntry struct {
-	Time    int64  `json:"time"`
-	Message string `json:"message"`
+	Time        int64  `json:"time"`
+	DisplayTime string `json:"display_time,omitempty"`
+	Message     string `json:"message"`
 }
 type Response struct {
-	Status Status `json:"status"`
-	Error  string `json:"error,omitempty"`
+	Status      Status                  `json:"status"`
+	Error       string                  `json:"error,omitempty"`
+	Workspace   *domain.DeviceWorkspace `json:"workspace,omitempty"`
+	Diagnostics *DiagnosticReport       `json:"diagnostics,omitempty"`
 }
 
 // writePacket 和 readPacket 用有界长度封装 IPC，原始会话证明不会进入日志。

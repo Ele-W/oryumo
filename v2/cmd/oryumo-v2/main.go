@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -46,6 +47,10 @@ func run() error {
 	agentListen := flag.String("agent-listen", "127.0.0.1:8025", "V2 Agent 反向通道监听")
 	agentCert := flag.String("agent-cert", "", "Agent 通道 TLS 证书，非回环必填")
 	agentKey := flag.String("agent-key", "", "Agent 通道 TLS 私钥")
+	webCert := flag.String("web-cert", "", "独立 HTTPS 管理证书，留空时可使用反向代理")
+	webKey := flag.String("web-key", "", "独立 HTTPS 管理私钥")
+	webHTTPListen := flag.String("web-http-listen", "", "可选 HTTP 管理入口监听")
+	webHTTPOrigin := flag.String("web-http-origin", "", "可选 HTTP 管理入口公开来源")
 	publicIP := flag.String("public-ip", "127.0.0.1", "TCP 转发绑定 IP，由管理员配置")
 	httpListen := flag.String("http-listen", "127.0.0.1:8081", "HTTP Host 路由监听，配置域名后缀后开启")
 	httpPort := flag.Int("http-public-port", 8081, "HTTP 外部访问端口")
@@ -76,6 +81,11 @@ func run() error {
 		return nil
 	}
 	service, err := application.New(store, domain.Policy{PublicHost: *publicHost, DomainSuffix: *domainSuffix, PortMin: *portMin, PortMax: *portMax, DeviceLimit: *deviceLimit, TunnelLimit: *tunnelLimit, HTTPPort: *httpPort})
+	if err != nil {
+		return err
+	}
+	// 管理入口与 Agent 使用独立证书配置，HTTP/HTTPS 选择不改变反向通道的 TLS 要求。
+	managementTLS, err := loadManagementTLS(*webCert, *webKey, *origin)
 	if err != nil {
 		return err
 	}
@@ -110,11 +120,35 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	server := &http.Server{Addr: *listen, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
+	managementListener, err := net.Listen("tcp", *listen)
+	if err != nil {
+		return fmt.Errorf("管理端口无法绑定：%w", err)
+	}
+	defer managementListener.Close()
+	server := &http.Server{Addr: *listen, Handler: handler, TLSConfig: managementTLS, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
+	defer server.Close()
+	plainServer, plainListener, err := plainManagement(service, *webHTTPListen, *webHTTPOrigin, *webDir)
+	if err != nil {
+		return err
+	}
+	if plainServer != nil {
+		defer plainServer.Close()
+		defer plainListener.Close()
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	done := make(chan error, 1)
-	go func() { done <- server.ListenAndServe() }()
+	// 两个入口各自校验公开来源，共享设备、隧道和数据库；任意入口退出都能完成停机。
+	done := make(chan error, 2)
+	go func() {
+		if managementTLS != nil {
+			done <- server.ServeTLS(managementListener, "", "")
+		} else {
+			done <- server.Serve(managementListener)
+		}
+	}()
+	if plainServer != nil {
+		go func() { done <- plainServer.Serve(plainListener) }()
+	}
 	log.Printf("V2 管理面已启动：%s；Agent 通道：%s；HTTP 入口：%s", *origin, backend.AgentAddress(), backend.HTTPAddress())
 	select {
 	case err = <-done:
@@ -125,6 +159,11 @@ func run() error {
 	case <-ctx.Done():
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
+		if plainServer != nil {
+			if err := plainServer.Shutdown(shutdown); err != nil {
+				return err
+			}
+		}
 		if err = server.Shutdown(shutdown); err != nil {
 			server.Close()
 			return err

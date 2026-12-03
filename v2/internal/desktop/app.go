@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Ele-W/oryumo/v2/internal/desktopnet"
@@ -18,13 +19,21 @@ import (
 
 // App 对外绑定的方法不返回用户 Cookie、设备令牌或本机原始日志文件。
 type App struct {
-	mu       sync.Mutex
-	dir      string
-	client   *desktopnet.Client
-	settings desktopnet.Profile
-	launch   func() error
-	quit     func()
-	copyText func(string) error
+	mu               sync.Mutex
+	dir              string
+	client           *desktopnet.Client
+	settings         desktopnet.Profile
+	launch           func() error
+	quit             func()
+	copyText         func(string) error
+	openConnection   func(ConnectionTarget) error
+	windowExecutable string
+	serversMu        sync.Mutex
+	servers          map[string]*App
+	launchServer     func(string) error
+	serverLifecycle  sync.RWMutex
+	serversStopped   atomic.Bool
+	startupMu        sync.Mutex
 }
 type BootInfo struct {
 	Profile             desktopnet.Profile `json:"profile"`

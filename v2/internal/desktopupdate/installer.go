@@ -305,6 +305,10 @@ func (s *Staged) apply() error {
 		agent.Kill()
 		agent.Wait()
 	}
+	// 多服务器候选窗口可能已经启动独立 Agent，回退前逐项退出并保留暂停状态。
+	if stopErr := stopWorkspaceForRollback(s.State); stopErr != nil {
+		return restoreFailure{fmt.Errorf("更新失败，无法停止新版后台：%w", stopErr)}
+	}
 	if len(payload) != 0 {
 		s.transfer(s.Dir, "discard", payload)
 	}

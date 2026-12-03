@@ -18,3 +18,7 @@
 /v2/internal/desktopui/web/index.html
 /v2/internal/desktopui/web/assets/
 /apps/desktop-native/target/
+
+# Python 打包脚本的本机解释器缓存不属于交付源码。
+__pycache__/
+*.pyc

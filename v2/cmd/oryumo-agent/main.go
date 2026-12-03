@@ -76,8 +76,9 @@ func run() error {
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" {
 		return errors.New("管理面地址必须为不带路径的 HTTP/HTTPS 来源")
 	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && *loopback && wire.LoopbackAddress(u.Host)) {
-		return errors.New("远程登记必须使用 HTTPS；开发模式需显式回环地址和 -insecure-loopback")
+	// 管理登记接受 HTTP/HTTPS；远程 Agent 的 TLS 校验独立保留。
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return errors.New("管理面地址必须使用 HTTP 或 HTTPS")
 	}
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS13}
 	if *ca != "" {

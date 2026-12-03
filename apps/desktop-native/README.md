@@ -1,50 +1,62 @@
-# Oryumo Connect 桌面预览
+# Oryumo Connect Windows Rust 客户端
 
-Rust + Slint 桌面窗口支持 macOS 和 Windows。界面直接绘制，可通过本机窗口登录 V2、登记当前电脑、创建和启停 TCP 或 HTTP 隧道。HTTP 隧道在服务端配置平台域名后可用。
+本期交付 Windows x64 客户端和配套服务端。窗口使用 Rust + Slint，独立 Go Agent 负责设备身份、安全存储和实际转发。窗口无需 WebView2。
 
-## 下载和安装
+## 接入和现有功能
 
-从 [GitHub Releases](https://github.com/Ele-W/oryumo/releases) 选择本机安装包。
+在服务端网页创建设备并取得一次性设备密钥，客户端填写服务器地址和 Agent 通道后接入，无需在客户端输入账户密码。设备及隧道配置继续由服务端管理。
 
-- macOS Apple Silicon 下载 `OryumoConnect-macos-aarch64.dmg`，打开后把 `Oryumo Connect.app` 拖入「应用程序」。选择其他当前用户可写的应用目录也可使用一键更新。
-- Windows x64 下载 `OryumoConnect-windows-x86_64-setup.exe`，运行向导后可从开始菜单打开。默认安装到当前用户的 `%LOCALAPPDATA%\Programs\Oryumo Connect`，卸载保留独立的设备配置。
+- 同一窗口保存多个服务器，各自使用独立的配置、DPAPI 设备身份、后台进程和日志；切换显示项不影响其他连接。
+- 每个服务器可独立暂停、恢复、移除。关闭窗口保留后台；退出并停止全部后台需明确确认。
+- 未填设备密钥时也能保存服务器设置。失败保留输入；已绑定参数保持只读。
+- 支持 HTTP 与 HTTPS 管理地址，按显式协议连接，不自动跳转或降级。HTTP 不加密管理和登记请求。
+- Agent 通道独立使用经过证书校验的 TLS；私有 CA 同时用于 HTTPS 和 Agent。HTTP 管理地址也可能需要 Agent 的私有 CA。
+- 本机回环开发模式仅允许明确回环 IP 的明文 Agent，远程 HTTP 无需勾选。
+- 支持跟随系统、浅色、深色与自定义主题色；全局外观独立于服务器保存。
+- 支持当前 Windows 用户登录后自启，可选择仅后台或同时打开窗口。
+- 保留一键检查更新、完整包校验、失败回退与更新前暂停状态交接。检测到旧版根目录绑定时提供单独的确认重置入口。
 
-Release 也提供便携 ZIP，供一键更新和手动解压运行。当前 macOS 应用使用临时签名，尚未做 Apple 公证。Windows 安装包尚未做 Authenticode 签名。
+默认继续使用当前用户 `%LOCALAPPDATA%\OryumoConnect`，已有多服务器配置与 Windows DPAPI 身份可直接复用。设备密钥、长期令牌和会话证明不会返回窗口模型或进入发布包。
 
-## 本地构建
+## 一期扩展
 
-需要 Rust 1.96 或更新版本、Go 1.26 或更新版本及 Python 3。macOS 需要 Xcode 命令行工具，Windows 需要 MSVC C++ Build Tools 和 Inno Setup 6。从仓库根目录运行：
+“隧道工作台”读取选中服务器中当前设备的真实隧道，显示公开地址、本机目标、期望版本、已生效版本和失败原因，支持名称、地址、目标搜索及协议和异常筛选。读取失败会明确提示，旧列表不能继续作为正常运行的证明。
 
-```sh
-python3 apps/desktop-native/scripts/build.py
+“一键诊断”检查地址解析、管理入口、HTTPS 证书、Agent 通道、设备身份、配置状态与本机目标端口。支持全部或单隧道检查及复制报告。端口可达只代表连接探测通过，业务访问仍需验证。
+
+“快捷连接”支持默认浏览器、Windows 远程桌面及系统 OpenSSH；按服务端提供的公开入口连接，登录信息在对应应用内填写。没有 OpenSSH 时会提示使用其他 SSH 工具。打开前原生层重新核对设备、隧道、控制连接和生效版本，暂停或失效的隧道不能打开。
+
+这三个功能需要同步使用配套服务端，旧服务端会明确提示升级。
+
+## GitHub Actions 自动打包
+
+[Windows 客户端与配套服务端工作流](../../.github/workflows/windows-workbench.yml)在推送 `master`、`codex/**` 或相关拉取请求时自动验证并打包；也支持手动触发。
+
+构建产物包括：
+
+- `OryumoConnect-windows-x86_64.zip`：Rust 窗口、Agent、版本清单与许可证。
+- `OryumoConnect-windows-x86_64-setup.exe`：当前用户级原生安装包。
+- `OryumoServer-windows-x86_64.zip`：Windows 服务端、管理网页及公开说明。
+- `OryumoServer-linux-x86_64.tar.gz`：现有 Linux 部署使用的配套服务端包。
+
+普通构建从 Actions 的 Artifacts 下载。推送与 Cargo 版本一致的 `desktop-vX.Y.Z` 标签时，工作流额外发布预览 Release 与 SHA-256 校验和，供客户端一键更新使用。
+
+## 本地构建和验证
+
+Windows 构建需要 Rust 1.96+、Go 1.26+、Python 3、MSVC C++ 构建工具及 Windows SDK。安装包另需 Inno Setup 6。
+
+```powershell
+cargo test --locked --manifest-path apps/desktop-native/Cargo.toml
+go -C v2 test ./cmd/... ./internal/... -count=1 -timeout=120s
+go -C v2 vet ./cmd/... ./internal/...
+python apps/desktop-native/scripts/build.py
+python apps/desktop-native/scripts/package_installer.py --zip v2/bin/desktop-native/OryumoConnect-windows-x86_64.zip
 ```
 
-ZIP 位于 `v2/bin/desktop-native/`。用 `python3 apps/desktop-native/scripts/package_installer.py --zip <平台 ZIP 路径>` 生成相同版本的原生安装包。Windows 可以用 `py -3` 调用脚本。
+真实桥接和转发验证使用独立数据库、随机验证账户与临时回环端口：
 
-填写 V2 管理面 URL、Agent 地址和账户密码。远程管理面使用 HTTPS，Agent 连接验证 TLS 证书。高级设置支持私有 CA 的 PEM 文本和本机回环明文开发模式。使用本地测试服务时，默认管理端和 Agent 分别为 `127.0.0.1:8090`、`127.0.0.1:8025`。
+```powershell
+python scripts/verify-native-workbench.py --agent '完整路径\oryumo-agent.exe'
+```
 
-## 一键更新
-
-从 0.1.1 起，窗口顶部点「检查更新」。出现新版本后，点「更新至…」即可下载安装，新版窗口会重新打开。安装前会按 GitHub Release 的 SHA-256 核对压缩包。更新仅选择当前系统和架构的桌面包。
-
-安装时会短暂中断连接。后台正在运行时，由当前绑定账户登录后安装。更新会交接已登记设备的凭据，并恢复更新前的运行或暂停状态。新窗口启动失败会恢复旧版文件。macOS 应用和 Windows 解压目录都应放在当前用户可写的位置。
-
-0.1.0 需先手动换成完整的 0.1.1 安装包。macOS 0.1.0 使用临时签名，较新的应用可能需要重新登记设备；从 0.1.1 开始，可在更新过程中交接 Keychain 凭据。
-
-桌面发布使用与 `Cargo.toml` 版本对应的 `desktop-vX.Y.Z` 标签。GitHub Actions 构建并测试 macOS Apple Silicon 和 Windows x64，再把 DMG、安装 EXE 和两个更新 ZIP 放到同一 Release。补发已有版本的安装包时，可手动运行桌面发布工作流并传入已发布的标签。工作流校验 Release 上的 ZIP 后再打包，保留原 ZIP 及其 SHA-256。
-
-## 窗口和后台
-
-Rust 窗口通过继承的进程管道调用既有 Go 桌面用例。登录会话保留在窗口对应的桥接进程内存中。独立 Go Agent 持有设备凭据和隧道，关窗后继续连接，重开窗口时重新登录。
-
-- Windows 复用受限命名管道、DPAPI 和原 Wails 的用户数据目录。同一台机器上切换桌面程序时，共用原有设备绑定。
-- macOS 使用当前用户的 Unix socket 和 Keychain，连接设置写入 `~/Library/Application Support/OryumoConnect`。同一账户登录后可以启停本机 Agent、解除设备或停止后台。
-- 设备绑定属于登记时的账户。在另一账户登录后，原账户的设备身份、隧道和状态保持私有。本地重置会停止连接并清除本机绑定。
-
-## 验证
-
-使用已有账号和一个本地服务创建 TCP 隧道。等窗口显示「运行中」后，访问公开入口。分别验证暂停、恢复和关窗后继续访问，再重新登录确认状态。使用 HTTP 隧道时同时检查完整 Host 和后端响应。
-
-后端生命周期测试需要目标系统上已构建的 Agent，可通过 `ORYUMO_DESKTOP_AGENT_TEST_BINARY` 指定完整路径，再在 `v2` 下运行 `go test ./internal/desktop -run TestDesktopNativeLifecycle -v`。macOS 上这项测试使用当前登录用户的 Keychain，并在独立目录建立临时设备绑定。
-
-[Windows Wails 对照版](../desktop/README.md)提供原有开发预览。冷启动、开窗内存和关窗后后台内存仍需同机对照。
+此验证覆盖两个真实服务端同时接入、TCP/HTTP 实际访问、失败目标诊断、单台暂停恢复及暂停时拒绝快捷连接；不会操作现有设备或部署服务。报告保存在 `.verification/`。

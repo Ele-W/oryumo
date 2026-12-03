@@ -1,0 +1,155 @@
+name: Windows 客户端与配套服务端
+
+# 普通推送和拉取请求生成可下载构建产物，版本标签额外发布预览包供一键更新使用。
+on:
+  push:
+    branches: [master, 'codex/**']
+    tags: ['desktop-v*']
+    paths:
+      - 'apps/desktop-native/**'
+      - 'apps/web/**'
+      - 'packages/**'
+      - 'v2/**'
+      - 'scripts/package-v2-server.py'
+      - 'scripts/verify-native-workbench.py'
+      - '.github/workflows/windows-workbench.yml'
+  pull_request:
+    paths:
+      - 'apps/desktop-native/**'
+      - 'apps/web/**'
+      - 'packages/**'
+      - 'v2/**'
+      - 'scripts/package-v2-server.py'
+      - 'scripts/verify-native-workbench.py'
+      - '.github/workflows/windows-workbench.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-workbench-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  windows-client:
+    name: Windows Rust 客户端
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: v2/go.mod
+          cache-dependency-path: v2/go.sum
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: 安装固定 Rust 工具链
+        run: rustup toolchain install 1.96.0 --profile minimal
+      - name: 选择项目工具链
+        run: rustup override set 1.96.0
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/desktop-native/target
+          key: windows-rust-1.96-${{ hashFiles('apps/desktop-native/Cargo.lock') }}
+      - name: 验证 Rust 状态、界面与 Go 设备权限
+        run: |
+          cargo test --locked --manifest-path apps/desktop-native/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go -C v2 test ./cmd/... ./internal/... -count=1 -timeout=120s
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go -C v2 vet ./cmd/... ./internal/...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: 构建 Windows 便携包
+        run: python apps/desktop-native/scripts/build.py
+      - name: 验证真实独立 Agent 生命周期
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'OryumoConnect-native-test'
+          Expand-Archive -LiteralPath v2/bin/desktop-native/OryumoConnect-windows-x86_64.zip -DestinationPath $stage
+          $env:ORYUMO_DESKTOP_AGENT_TEST_BINARY = Join-Path $stage 'oryumo-agent.exe'
+          go -C v2 test ./internal/desktop -run '^TestDesktopNativeLifecycle$' -count=1 -v -timeout=90s
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/verify-native-workbench.py --agent "$env:ORYUMO_DESKTOP_AGENT_TEST_BINARY"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: 准备安装包编译器
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $compiler) -and !(Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
+            choco install innosetup --version=6.7.1 --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: 生成并测试原生安装包
+        run: python apps/desktop-native/scripts/package_installer.py --zip v2/bin/desktop-native/OryumoConnect-windows-x86_64.zip --test-install
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Windows-客户端
+          path: |
+            v2/bin/desktop-native/OryumoConnect-windows-x86_64.zip
+            v2/bin/desktop-native/OryumoConnect-windows-x86_64-setup.exe
+          if-no-files-found: error
+          compression-level: 0
+
+  server:
+    name: 配套服务端
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: v2/go.mod
+          cache-dependency-path: v2/go.sum
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: 验证服务端与构建管理网页
+        run: |
+          go -C v2 test ./cmd/... ./internal/... -count=1 -timeout=120s
+          go -C v2 vet ./cmd/... ./internal/...
+          npm --prefix apps/web ci
+          npm --prefix apps/web run build
+      - name: 打包 Windows 与现有 Linux 部署服务端
+        run: |
+          python scripts/package-v2-server.py --target windows
+          python scripts/package-v2-server.py --target linux
+      - uses: actions/upload-artifact@v7
+        with:
+          name: 配套服务端
+          path: v2/bin/server-release/OryumoServer-*
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: 发布版本标签的预览包
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: [windows-client, server]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: release
+          merge-multiple: true
+      - name: 生成校验和并发布预览
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd release
+          sha256sum Oryumo* > SHA256SUMS.txt
+          gh release create "$TAG" Oryumo* SHA256SUMS.txt --repo "$REPOSITORY" --verify-tag --prerelease --generate-notes

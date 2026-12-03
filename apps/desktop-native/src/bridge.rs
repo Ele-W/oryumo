@@ -1,5 +1,5 @@
 use serde::{Deserialize, de::DeserializeOwned};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
@@ -9,7 +9,6 @@ const MAX_RESPONSE: u64 = 8 * 1024 * 1024;
 
 pub enum Failure {
     Connection,
-    SignedOut,
     Message(String),
 }
 
@@ -17,7 +16,6 @@ impl Failure {
     pub fn message(&self) -> &str {
         match self {
             Self::Connection => "无法连接桌面后台，请检查安装包中的 Agent",
-            Self::SignedOut => "登录已失效，请重新登录",
             Self::Message(message) => message,
         }
     }
@@ -35,12 +33,6 @@ struct Envelope {
     error: Option<String>,
 }
 
-#[derive(Deserialize)]
-struct HttpResponse {
-    status: u16,
-    body: String,
-}
-
 impl Bridge {
     pub fn launch(agent: &Path, state_dir: Option<&OsStr>) -> Result<Self, Failure> {
         let mut command = Command::new(agent);
@@ -51,7 +43,7 @@ impl Bridge {
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
-            command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+            command.creation_flags(0x08000000); // 桥接进程不创建控制台窗口。
         }
         let mut child = command
             .stdin(Stdio::piped())
@@ -94,44 +86,11 @@ impl Bridge {
         serde_json::from_value(response.value.unwrap_or(Value::Null))
             .map_err(|_| Failure::Message("桌面后台返回了无效响应".into()))
     }
-
-    pub fn api<T: DeserializeOwned>(
-        &mut self,
-        method: &str,
-        path: &str,
-        body: Option<Value>,
-    ) -> Result<T, Failure> {
-        let mut request = json!({"operation":"request", "method":method, "path":path});
-        if let Some(body) = body {
-            request["body"] = body;
-        }
-        self.http(request, false)
-    }
-
-    pub fn http<T: DeserializeOwned>(
-        &mut self,
-        request: Value,
-        signing_in: bool,
-    ) -> Result<T, Failure> {
-        let response: HttpResponse = self.call(request)?;
-        if response.status == 401 && !signing_in {
-            return Err(Failure::SignedOut);
-        }
-        if !(200..300).contains(&response.status) {
-            let message = serde_json::from_str::<Value>(&response.body)
-                .ok()
-                .and_then(|body| body["error"]["message"].as_str().map(str::to_owned))
-                .unwrap_or_else(|| format!("服务器请求失败（HTTP {}）", response.status));
-            return Err(Failure::Message(message));
-        }
-        serde_json::from_str(&response.body)
-            .map_err(|_| Failure::Message("服务器返回了无效响应".into()))
-    }
 }
 
 impl Drop for Bridge {
     fn drop(&mut self) {
-        // EOF discards only the window's session. The detached service keeps running.
+        // 管道关闭只结束窗口桥接，独立 Agent 保持各服务器连接。
         drop(self.input.take());
         drop(self.output.take());
         let _ = self.child.wait();

@@ -113,6 +113,9 @@ func Open(path string) (*Store, error) {
 // Close 释放连接；调用者必须先等待 HTTP 请求结束。
 func (s *Store) Close() error { return s.db.Close() }
 
+// Ping 验证实际数据库连接，供服务端就绪检查使用，失败时不暴露数据库路径。
+func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
+
 // constraint 将唯一键竞争转换为稳定的业务错误，其他存储故障仍交由上层记录。
 func constraint(err error) error {
 	var sqliteErr *sqlite.Error

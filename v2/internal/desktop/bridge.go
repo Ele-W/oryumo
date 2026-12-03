@@ -15,15 +15,23 @@ import (
 )
 
 type bridgeRequest struct {
-	Operation string             `json:"operation"`
-	Profile   desktopnet.Profile `json:"profile"`
-	Username  string             `json:"username"`
-	Password  string             `json:"password"`
-	Argument  string             `json:"argument"`
-	Method    string             `json:"method"`
-	Path      string             `json:"path"`
-	Body      json.RawMessage    `json:"body"`
-	Confirm   bool               `json:"confirm"`
+	Operation  string             `json:"operation"`
+	Profile    desktopnet.Profile `json:"profile"`
+	Username   string             `json:"username"`
+	Password   string             `json:"password"`
+	Argument   string             `json:"argument"`
+	Method     string             `json:"method"`
+	Path       string             `json:"path"`
+	Body       json.RawMessage    `json:"body"`
+	Confirm    bool               `json:"confirm"`
+	Kind       string             `json:"kind"`
+	SSHUser    string             `json:"ssh_user"`
+	ServerID   string             `json:"server_id"`
+	Name       string             `json:"name"`
+	Key        string             `json:"key"`
+	Enabled    bool               `json:"enabled"`
+	Mode       string             `json:"mode"`
+	Appearance Appearance         `json:"appearance"`
 }
 
 type bridgeResponse struct {
@@ -63,6 +71,17 @@ func RunBridge(input io.Reader, output io.Writer, dir string) error {
 		return err
 	})
 	defer app.ShutdownWindow()
+	// 连接工具在原生桥接层启动，Rust 界面只能传固定类型和隧道标识。
+	ConfigureConnectionLauncher(app, OpenSystemConnection)
+	// 自启登记窗口程序，后台桥接和每个服务器 Agent 均保持固定的同目录程序入口。
+	app.windowExecutable = filepath.Join(filepath.Dir(path), "oryumo-connect.exe")
+	ConfigureServerLauncher(app, func(dir string) error {
+		process, err := SpawnAgent(path, dir)
+		if err == nil {
+			go process.Wait()
+		}
+		return err
+	})
 	updater := updateSession{executable: path}
 	if install, err := desktopupdate.Locate(path, full); err == nil {
 		install.CleanCompleted()
@@ -94,11 +113,13 @@ func RunBridge(input io.Reader, output io.Writer, dir string) error {
 func dispatchBridge(app *App, updater *updateSession, req bridgeRequest) (any, error) {
 	switch req.Operation {
 	case "boot":
+		_, legacyError := os.Stat(filepath.Join(app.dir, "device-binding.bin"))
 		return struct {
 			BootInfo
-			Version string               `json:"version"`
-			Update  desktopupdate.Status `json:"update"`
-		}{app.Boot(), desktopupdate.Version, desktopupdate.ReadStatus(app.dir)}, nil
+			Version       string               `json:"version"`
+			Update        desktopupdate.Status `json:"update"`
+			LegacyBinding bool                 `json:"legacy_binding"`
+		}{app.Boot(), desktopupdate.Version, desktopupdate.ReadStatus(app.dir), legacyError == nil}, nil
 	case "check_update":
 		return updater.check()
 	case "install_update":
@@ -107,6 +128,45 @@ func dispatchBridge(app *App, updater *updateSession, req bridgeRequest) (any, e
 		return app.Login(req.Profile, req.Username, req.Password)
 	case "request":
 		return app.Request(req.Method, req.Path, string(req.Body))
+	case "workspace":
+		return app.GetTunnelWorkspace(req.ServerID)
+	case "diagnose":
+		if req.Profile.Server != "" {
+			return app.RunDiagnosticsDraft(req.ServerID, req.Argument, req.Profile)
+		}
+		return app.RunDiagnostics(req.ServerID, req.Argument)
+	case "open_tunnel":
+		return nil, app.OpenTunnelAs(req.ServerID, req.Argument, req.Kind, req.SSHUser)
+	case "servers":
+		return app.ListServers()
+	case "save_profile":
+		if req.ServerID != "" {
+			return app.SaveServerProfile(req.ServerID, req.Profile)
+		}
+		return app.SaveProfile(req.Profile)
+	case "connect_server":
+		if req.ServerID != "" {
+			return app.ConnectServer(req.ServerID, req.Key)
+		}
+		return app.AddServer(req.Name, req.Profile, req.Key)
+	case "server_action":
+		return app.ServerAction(req.ServerID, req.Argument)
+	case "remove_server":
+		return nil, app.RemoveServer(req.ServerID, req.Confirm)
+	case "stop_all":
+		return nil, app.StopAllServers(req.Confirm)
+	case "start_saved":
+		return nil, app.StartSavedServers()
+	case "appearance":
+		return app.GetAppearance()
+	case "save_appearance":
+		return app.SetAppearance(req.Appearance)
+	case "system_dark":
+		return SystemDark(), nil
+	case "startup":
+		return app.GetAutoStart()
+	case "save_startup":
+		return app.SetAutoStart(req.Enabled, req.Mode)
 	case "local":
 		return app.Local(req.Argument)
 	case "bind":
