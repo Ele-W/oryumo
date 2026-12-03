@@ -12,18 +12,27 @@ import (
 	"github.com/Ele-W/oryumo/v2/internal/localagent"
 )
 
-// StopAgents 只访问当前用户产品目录的受限管道，并等待实际退出以释放程序文件占用。
-// 不按进程名查杀其他客户端，也不自动重置旧账户模式下的身份。
-func StopAgents(data string) error {
+// StateDirectories 为更新、凭据交接与回退枚举同一组服务器目录，并兼容旧版的根目录。
+func StateDirectories(data string) ([]string, error) {
 	directories := []string{data}
 	entries, err := os.ReadDir(filepath.Join(data, "servers"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return nil, err
 	}
 	for _, entry := range entries {
 		if entry.IsDir() && strings.HasPrefix(entry.Name(), "OryumoConnect-") {
 			directories = append(directories, filepath.Join(data, "servers", entry.Name()))
 		}
+	}
+	return directories, nil
+}
+
+// StopAgents 只访问当前用户产品目录的受限管道，并等待实际退出以释放程序文件占用。
+// 不按进程名查杀其他客户端，也不自动重置旧账户模式下的身份。
+func StopAgents(data string) error {
+	directories, err := StateDirectories(data)
+	if err != nil {
+		return err
 	}
 	for _, directory := range directories {
 		// 不存在的历史后台快速跳过，停止请求单独保留完整超时，避免空目录拖慢更新。
@@ -61,15 +70,9 @@ func PreservePaused(data string) (func(), error) {
 			_ = os.Remove(filename)
 		}
 	}
-	directories := []string{data}
-	entries, err := os.ReadDir(filepath.Join(data, "servers"))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	directories, err := StateDirectories(data)
+	if err != nil {
 		return cleanup, err
-	}
-	for _, entry := range entries {
-		if entry.IsDir() && strings.HasPrefix(entry.Name(), "OryumoConnect-") {
-			directories = append(directories, filepath.Join(data, "servers", entry.Name()))
-		}
 	}
 	for _, directory := range directories {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)

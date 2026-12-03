@@ -1,3 +1,5 @@
+//go:build darwin || linux
+
 package desktop
 
 import (
@@ -8,6 +10,7 @@ import (
 	"syscall"
 )
 
+// SpawnAgent 在独立会话启动同目录 Agent，窗口关闭后仍保持连接。
 func SpawnAgent(path, dir string) (*os.Process, error) {
 	if filepath.Base(path) != "oryumo-agent" {
 		return nil, errors.New("后台程序名称不符合产品约定")

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Ele-W/oryumo/v2/internal/desktopipc"
 	"github.com/Ele-W/oryumo/v2/internal/localagent"
 )
 
@@ -45,12 +46,15 @@ func Locate(agent, state string) (Install, error) {
 	return i, nil
 }
 
-func agentName() string {
-	if isMac {
-		return "oryumo-agent"
+// executableName 使安装目录、更新清单与平台实际的可执行文件名称保持一致。
+func executableName(base string) string {
+	if runtime.GOOS == "windows" {
+		return base + ".exe"
 	}
-	return "oryumo-agent.exe"
+	return base
 }
+func agentName() string  { return executableName("oryumo-agent") }
+func clientName() string { return executableName("oryumo-connect") }
 
 func (i Install) agent(root string) string {
 	if isMac {
@@ -63,7 +67,7 @@ func (i Install) client(root string) string {
 	if isMac {
 		return filepath.Join(root, "Contents", "MacOS", "oryumo-connect")
 	}
-	return filepath.Join(root, "oryumo-connect.exe")
+	return filepath.Join(root, clientName())
 }
 
 func (i Install) stagingParent() string {
@@ -238,19 +242,43 @@ func (s *Staged) apply() error {
 	if s.Restart && !waitFor(6*time.Second, func() bool { return !agentPresent(s.State) }) {
 		return errors.New("旧后台仍在运行")
 	}
-	payload, err := localagent.ReadUpdateBinding(s.State)
-	if err != nil {
-		return errors.New("暂时无法读取本机凭据，保留当前版本")
+	// 仅 macOS 临时签名在版本间改变钥匙串身份。旧凭据一直保留到新窗口确认就绪。
+	var adopted []updateCredential
+	defer func() {
+		for _, item := range adopted {
+			clear(item.payload)
+		}
+	}()
+	discard := func(candidate string) {
+		for _, item := range adopted {
+			_ = s.transfer(candidate, item.directory, "discard", item.payload)
+		}
 	}
-	defer clear(payload)
-	if len(payload) != 0 && s.transfer(root, "adopt", payload) != nil {
-		return errors.New("新版本无法接收本机设备凭据")
+	if isMac {
+		directories, err := desktopipc.StateDirectories(s.State)
+		if err != nil {
+			return err
+		}
+		for _, directory := range directories {
+			payload, err := localagent.ReadUpdateBinding(directory)
+			if err != nil {
+				discard(root)
+				return errors.New("暂时无法读取本机凭据，保留当前版本")
+			}
+			if len(payload) == 0 {
+				continue
+			}
+			if err = s.transfer(root, directory, "adopt", payload); err != nil {
+				clear(payload)
+				discard(root)
+				return errors.New("新版本无法接收本机设备凭据")
+			}
+			adopted = append(adopted, updateCredential{directory, payload})
+		}
 	}
 	rollback, err := swapInstall(s.Dir, root, s.dir)
 	if err != nil {
-		if len(payload) != 0 {
-			s.transfer(root, "discard", payload)
-		}
+		discard(root)
 		return err
 	}
 	var window, agent *os.Process
@@ -287,8 +315,8 @@ func (s *Staged) apply() error {
 		if agent != nil {
 			agent.Release()
 		}
-		if len(payload) != 0 {
-			localagent.FinishUpdateBinding(s.State)
+		for _, item := range adopted {
+			_ = localagent.FinishUpdateBinding(item.directory)
 		}
 		return nil
 	}()
@@ -308,19 +336,24 @@ func (s *Staged) apply() error {
 	if stopErr := stopWorkspaceForRollback(s.State); stopErr != nil {
 		return restoreFailure{fmt.Errorf("更新失败，无法停止新版后台：%w", stopErr)}
 	}
-	if len(payload) != 0 {
-		s.transfer(s.Dir, "discard", payload)
-	}
+	discard(s.Dir)
 	if rollbackErr := rollback(); rollbackErr != nil {
 		return restoreFailure{fmt.Errorf("%v；恢复旧版本失败，备份位于 %s", err, s.dir)}
 	}
 	return err
 }
 
-func (s *Staged) transfer(root, operation string, payload []byte) error {
+// updateCredential 的敏感内容只存放于内存，交接完成后清除。
+type updateCredential struct {
+	directory string
+	payload   []byte
+}
+
+// transfer 通过匿名管道将一个服务器的身份交给新版后台。
+func (s *Staged) transfer(root, directory, operation string, payload []byte) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, s.agent(root), "-desktop-binding-handoff", operation, "-state-dir", s.State)
+	cmd := exec.CommandContext(ctx, s.agent(root), "-desktop-binding-handoff", operation, "-state-dir", directory)
 	cmd.Stdin = bytes.NewReader(payload)
 	hidden(cmd)
 	return cmd.Run()

@@ -21,7 +21,9 @@ export component ConnectWindow inherits Window {
     // 自绘融合标题栏由系统移动区域接管拖动，边缘缩放继续交给 Windows 后端。
     no-frame: true; resize-border-width: 5px;
     preferred-width: 1160px; preferred-height: 800px; min-width: 960px; min-height: 640px;
-    background: Theme.background; default-font-family: "Microsoft YaHei UI"; default-font-size: 13px;
+    // 同一套布局按平台选用本地中文字体。
+    in property <string> ui-font: "Microsoft YaHei UI";
+    background: Theme.background; default-font-family: root.ui-font; default-font-size: 13px;
     // 品牌区和服务器侧栏共用宽度，使两列从窗口顶边一直对齐到底部。
     in-out property <bool> native-frame;
     in-out property <color> accent-ink <=> Theme.accent-ink;
@@ -123,7 +125,7 @@ export component ConnectWindow inherits Window {
                         HorizontalLayout {
                             padding-left: 20px; spacing: 10px;
                             Rectangle { width: 30px; Image { y: (parent.height - self.height) / 2; source: @image-url("../../../packages/branding/assets/oryumo-mark.png"); width: 30px; height: 30px; } }
-                            Text { text: "Oryumo Connect"; color: Theme.text; font-family: "Segoe UI"; font-size: 18px; font-weight: 650; vertical-alignment: center; horizontal-stretch: 1; }
+                            Text { text: "Oryumo Connect"; color: Theme.text; font-size: 18px; font-weight: 650; vertical-alignment: center; horizontal-stretch: 1; }
                         }
                         TitleDragArea { enabled: !root.native-frame; toggle-maximized => { root.maximized = !root.maximized; } }
                     }
@@ -136,9 +138,9 @@ export component ConnectWindow inherits Window {
                     }
                     // 留白独占剩余宽度，拖动命中区域与页签、系统按钮没有重叠。
                     TitleDragArea { enabled: !root.native-frame; horizontal-stretch: 1; toggle-maximized => { root.maximized = !root.maximized; } }
-                    WindowButton { label: "最小化"; glyph: "\u{E921}"; clicked => { root.minimized = true; } }
-                    WindowButton { label: root.maximized ? "还原窗口" : "最大化"; glyph: root.maximized ? "\u{E923}" : "\u{E922}"; clicked => { root.maximized = !root.maximized; } }
-                    WindowButton { label: "关闭窗口，后台保持连接"; glyph: "\u{E8BB}"; close-button: true; clicked => { root.close-window(); } }
+                    WindowButton { label: "最小化"; glyph: @image-url("assets/icons/Minus.svg"); clicked => { root.minimized = true; } }
+                    WindowButton { label: root.maximized ? "还原窗口" : "最大化"; glyph: root.maximized ? @image-url("assets/icons/Copy.svg") : @image-url("assets/icons/Square.svg"); clicked => { root.maximized = !root.maximized; } }
+                    WindowButton { label: "关闭窗口，后台保持连接"; glyph: @image-url("assets/icons/X.svg"); close-button: true; clicked => { root.close-window(); } }
                 }
             }
             HorizontalLayout {
@@ -159,12 +161,12 @@ export component ConnectWindow inherits Window {
                                     dot-color: server.online ? Theme.success : server.running ? Theme.warning : Theme.muted;
                                     enabled: !root.busy; clicked => { root.select-server(server.id); }
                                 }
-                                NavItem { text: "添加服务器"; glyph: "\u{E710}"; selected: root.selected-server.is-empty && root.page == 0; enabled: !root.busy; clicked => { root.select-server(""); root.page = 0; } }
+                                NavItem { text: "添加服务器"; glyph: @image-url("assets/icons/Plus.svg"); selected: root.selected-server.is-empty && root.page == 0; enabled: !root.busy; clicked => { root.select-server(""); root.page = 0; } }
                             }
                         }
                         Caption { text: root.online-count + " / " + root.server-count + " 台服务器在线"; }
                         Rectangle { height: 1px; background: Theme.line; }
-                        NavItem { text: "偏好设置"; glyph: "\u{E713}"; selected: root.page == 4; clicked => { root.page = 4; } }
+                        NavItem { text: "偏好设置"; glyph: @image-url("assets/icons/Settings.svg"); selected: root.page == 4; clicked => { root.page = 4; } }
                         Caption { text: "Oryumo Connect · v" + root.version; font-size: 11px; }
                     }
                 }
@@ -183,8 +185,8 @@ export component ConnectWindow inherits Window {
                                     Title { text: root.page == 0 ? "连接概览" : root.page == 1 ? "隧道工作台" : root.page == 2 ? "连接诊断" : root.page == 3 ? "连接日志" : "偏好设置"; font-size: 29px; }
                                     Caption { text: root.page == 4 ? "管理工作台外观、服务器配置与启动方式" : "设备  " + root.hostname; }
                                 }
-                                if root.page == 1: PrimaryButton { text: "一键诊断"; glyph: "\u{E9D9}"; max-height: 36px; vertical-stretch: 0; enabled: !root.busy; clicked => { root.diagnose(""); } }
-                                Button { text: "刷新"; glyph: "\u{E72C}"; max-height: 36px; enabled: !root.busy; vertical-stretch: 0; clicked => { root.refresh(); } }
+                                if root.page == 1: PrimaryButton { text: "一键诊断"; glyph: @image-url("assets/icons/Activity.svg"); max-height: 36px; vertical-stretch: 0; enabled: !root.busy; clicked => { root.diagnose(""); } }
+                                Button { text: "刷新"; glyph: @image-url("assets/icons/RotateCw.svg"); max-height: 36px; enabled: !root.busy; vertical-stretch: 0; clicked => { root.refresh(); } }
                             }
                             // 接入概览分别呈现设备身份和导入/密钥入口，已绑定服务器可独立暂停或恢复。
                             if root.page == 0: VerticalLayout {
@@ -195,7 +197,7 @@ export component ConnectWindow inherits Window {
                                         padding: 20px; spacing: 13px;
                                         HorizontalLayout {
                                             spacing: 12px;
-                                            SectionHeading { glyph: "\u{E770}"; heading: root.bound ? "这台电脑已接入" : "接入这台电脑"; description: root.hostname; horizontal-stretch: 1; }
+                                            SectionHeading { glyph: @image-url("assets/icons/Monitor.svg"); heading: root.bound ? "这台电脑已接入" : "接入这台电脑"; description: root.hostname; horizontal-stretch: 1; }
                                             StatusPill { text: root.connected ? "已连接" : root.running ? "正在连接" : root.bound ? "已暂停" : "未接入"; tone: root.connected ? Theme.success : Theme.muted; vertical-stretch: 0; }
                                         }
                                         Rectangle { height: 1px; background: Theme.line; }
@@ -220,7 +222,7 @@ export component ConnectWindow inherits Window {
                                         padding: 20px; spacing: 14px;
                                         HorizontalLayout {
                                             spacing: 10px;
-                                            SectionHeading { glyph: "\u{E8B5}"; heading: "配置文件接入"; description: "从服务端导出 .oryumo.json 文件，导入即可连接。"; horizontal-stretch: 1; }
+                                            SectionHeading { glyph: @image-url("assets/icons/FolderOpen.svg"); heading: "配置文件接入"; description: "从服务端导出 .oryumo.json 文件，导入即可连接。"; horizontal-stretch: 1; }
                                             PrimaryButton { text: "导入配置并连接"; enabled: !root.busy; vertical-stretch: 0; clicked => { root.import-config(); } }
                                         }
                                         if !root.bound: VerticalLayout {
@@ -255,7 +257,7 @@ export component ConnectWindow inherits Window {
                                     empty-layout := VerticalLayout {
                                         padding: 22px;
                                         SectionHeading {
-                                            glyph: "\u{E71B}"; heading: "暂无可显示的隧道";
+                                            glyph: @image-url("assets/icons/Network.svg"); heading: "暂无可显示的隧道";
                                             description: !root.bound ? "请先接入当前电脑，再查看服务端为此设备配置的隧道。" : root.all-tunnels.length > 0 ? "没有符合搜索或筛选条件的隧道。" : !root.workspace-error.is-empty ? "暂时无法读取隧道，请运行连接诊断。" : !root.workspace-loaded ? "正在等待首次隧道刷新，可点击刷新立即读取。" : "当前设备暂无隧道，请在服务端添加。";
                                         }
                                     }
@@ -276,7 +278,7 @@ export component ConnectWindow inherits Window {
                                     report-layout := VerticalLayout {
                                         padding: 20px; spacing: 12px;
                                         SectionHeading {
-                                            glyph: "\u{E9D9}"; heading: root.diagnosing ? "正在逐项检查" : root.diagnostics.length > 0 ? root.diagnostic-summary : "连接检查";
+                                            glyph: @image-url("assets/icons/Activity.svg"); heading: root.diagnosing ? "正在逐项检查" : root.diagnostics.length > 0 ? root.diagnostic-summary : "连接检查";
                                             description: root.diagnostics.length > 0 ? root.diagnostic-time : "检查地址解析、管理入口、Agent 通道和本机目标端口。";
                                         }
                                         HorizontalLayout {
@@ -306,7 +308,7 @@ export component ConnectWindow inherits Window {
                                 height: logs-layout.min-height;
                                 logs-layout := VerticalLayout {
                                     padding: 20px; spacing: 0px;
-                                    SectionHeading { glyph: "\u{E8A5}"; heading: "最近连接记录"; description: root.logs.length == 0 ? "当前服务器暂无连接记录。" : "当前服务器 · 最近 " + root.logs.length + " 条"; }
+                                    SectionHeading { glyph: @image-url("assets/icons/ScrollText.svg"); heading: "最近连接记录"; description: root.logs.length == 0 ? "当前服务器暂无连接记录。" : "当前服务器 · 最近 " + root.logs.length + " 条"; }
                                     for entry in root.logs: VerticalLayout {
                                         Rectangle { height: 1px; background: Theme.line; }
                                         HorizontalLayout {
@@ -333,7 +335,7 @@ export component ConnectWindow inherits Window {
                                     update-layout := VerticalLayout {
                                         padding: 20px; spacing: 16px;
                                         SectionHeading {
-                                            glyph: "\u{E895}"; heading: "客户端版本";
+                                            glyph: @image-url("assets/icons/Download.svg"); heading: "客户端版本";
                                             description: "当前版本  v" + root.version;
                                         }
                                         if !root.available-version.is-empty: Caption { text: "可用新版本  " + root.available-version; }
@@ -354,7 +356,7 @@ export component ConnectWindow inherits Window {
                                     height: settings-layout.min-height;
                                     settings-layout := VerticalLayout {
                                         padding: 20px; spacing: 10px;
-                                        SectionHeading { glyph: "\u{E774}"; heading: "服务器连接"; description: "支持 HTTP 和 HTTPS，远程 Agent 通道独立使用 TLS。"; }
+                                        SectionHeading { glyph: @image-url("assets/icons/Globe.svg"); heading: "服务器连接"; description: "支持 HTTP 和 HTTPS，远程 Agent 通道独立使用 TLS。"; }
                                         Caption { text: "服务器地址"; }
                                         LineEdit { text <=> root.server; accessible-label: "服务器地址"; enabled: !root.busy && !root.bound; edited => { root.profile-dirty = true; } }
                                         Caption { text: "Agent 通道"; }
@@ -374,7 +376,7 @@ export component ConnectWindow inherits Window {
                                     height: appearance-layout.min-height;
                                     appearance-layout := VerticalLayout {
                                         padding: 24px; spacing: 20px;
-                                        SectionHeading { glyph: "\u{E790}"; heading: "窗口外观"; description: "选择明暗模式和主题色，保存后下次启动继续使用。"; }
+                                        SectionHeading { glyph: @image-url("assets/icons/Palette.svg"); heading: "窗口外观"; description: "选择明暗模式和主题色，保存后下次启动继续使用。"; }
                                         HorizontalLayout {
                                             spacing: 10px;
                                             for mode[index] in ["跟随系统", "浅色", "深色"]: Button { text: mode; accented: root.appearance-mode == index; clicked => { root.appearance-mode = index; root.appearance-dirty = true; root.preview-appearance(); } }
@@ -413,7 +415,7 @@ export component ConnectWindow inherits Window {
                                     height: startup-layout.min-height;
                                     startup-layout := VerticalLayout {
                                         padding: 20px; spacing: 12px;
-                                        SectionHeading { glyph: "\u{E7E8}"; heading: "开机自启"; description: "选择登录 Windows 后如何启动客户端。"; }
+                                        SectionHeading { glyph: @image-url("assets/icons/Power.svg"); heading: "开机自启"; description: "选择登录系统后如何启动客户端。"; }
                                         CheckBox { text: "登录系统后自动启动"; checked <=> root.startup-enabled; enabled: root.startup-supported && !root.busy; toggled => { root.startup-dirty = true; } }
                                         HorizontalLayout {
                                             ComboBox { model: ["仅后台", "同时打开窗口"]; current-index <=> root.startup-mode; enabled: !root.busy; selected => { root.startup-dirty = true; } }

@@ -20,7 +20,11 @@ func launchAgent(spec Spec, logDirectory string) []byte {
 	for _, argument := range append([]string{spec.Executable}, spec.Arguments...) {
 		output.WriteString("<string>" + xmlText(argument) + "</string>")
 	}
-	output.WriteString(`</array><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>15</integer><key>ProcessType</key><string>Background</string>`)
+	output.WriteString(`</array><key>RunAtLoad</key><true/>`)
+	// 窗口和一次性后台启动器正常退出后均不应被登录管理器重新拉起。
+	if !desktopID(spec.ID) {
+		output.WriteString(`<key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>15</integer><key>ProcessType</key><string>Background</string>`)
+	}
 	output.WriteString(`<key>StandardOutPath</key><string>` + xmlText(logDirectory+"/"+spec.ID+".out.log") + `</string>`)
 	output.WriteString(`<key>StandardErrorPath</key><string>` + xmlText(logDirectory+"/"+spec.ID+".err.log") + `</string></dict></plist>` + "\n")
 	return []byte(output.String())

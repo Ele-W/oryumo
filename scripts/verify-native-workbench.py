@@ -155,7 +155,7 @@ def main():
 
             wait("独立服务端启动", ready)
             request("POST", "/auth/login", {"username": "native-check", "password": environment["ORYUMO_INITIAL_PASSWORD"]})
-            device = request("POST", "/devices", {"name": f"本机验证设备 {index + 1}", "platform": "windows"})
+            device = request("POST", "/devices", {"name": f"本机验证设备 {index + 1}", "platform": {"darwin": "macos", "win32": "windows"}.get(sys.platform, sys.platform)})
             servers.append({"request": request, "device": device, "profile": {"server": origin, "bridge": f"127.0.0.1:{channel}", "ca": "", "insecure_loopback": True}, "public_port": public_port, "http_port": http_port})
 
         bridge = Bridge(agent, state, output / "bridge.log")

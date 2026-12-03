@@ -53,6 +53,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let ui = ConnectWindow::new()?;
+    // 桌面会话负责字体回退，优先选择系统常见的中文字体。
+    #[cfg(target_os = "macos")]
+    ui.set_ui_font("PingFang SC".into());
+    #[cfg(target_os = "linux")]
+    ui.set_ui_font("Noto Sans CJK SC".into());
     crate::window_frame::attach(&ui);
     let (sender, jobs) = mpsc::channel();
     let window = ui.as_weak();

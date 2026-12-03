@@ -150,6 +150,23 @@ jobs:
           cargo test --release --locked --manifest-path apps/desktop-native/Cargo.toml --target "$(rustc -vV | awk '/^host:/ {print $2}')"
           go -C v2 test ./internal/desktop... ./internal/localagent ./internal/autostart -count=1 -timeout=150s
           python apps/desktop-native/scripts/build.py
+      - name: 验证 Linux 图形窗口、系统密钥环与真实隧道
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a dbus-run-session -- bash -ec '
+            printf "\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            python apps/desktop-native/scripts/verify_unix_package.py v2/bin/desktop-native/*.zip
+          '
+      - name: 验证 macOS 图形窗口、钥匙串与真实隧道
+        if: runner.os == 'macOS'
+        run: |
+          # 仅在当前临时运行器上建立可解锁的测试钥匙串。
+          chain="$RUNNER_TEMP/desktop-tests.keychain-db"
+          security create-keychain -p desktop-test "$chain"
+          security unlock-keychain -p desktop-test "$chain"
+          security list-keychains -d user -s "$chain" "$HOME/Library/Keychains/login.keychain-db"
+          security default-keychain -d user -s "$chain"
+          python apps/desktop-native/scripts/verify_unix_package.py v2/bin/desktop-native/*.zip
       - name: 构建和挂载验证 macOS 磁盘映像
         if: runner.os == 'macOS'
         run: python apps/desktop-native/scripts/package_installer.py --zip v2/bin/desktop-native/OryumoConnect-*.zip

@@ -18,14 +18,14 @@ export global Theme {
     out property <color> danger: dark ? #f58e97 : #bc394c;
 }
 
-// 图标使用 Windows 自带的微软图标字体，沿用系统字形和缩放规则。
-export component Icon inherits Text {
-    font-family: "Segoe MDL2 Assets";
-    font-size: 16px;
-    color: Theme.muted;
-    horizontal-alignment: center;
-    vertical-alignment: center;
+// 随程序打包的矢量图标在三个系统使用同一轮廓和对比度。
+export component Icon inherits Rectangle {
+    in property <image> glyph;
+    in property <length> icon-size: 16px;
+    in property <color> tone: Theme.muted;
     width: 22px;
+    min-height: icon-size;
+    Image { width: root.icon-size; height: root.icon-size; x: (parent.width - self.width)/2; y: (parent.height - self.height)/2; source: root.glyph; colorize: root.tone; }
 }
 export component Caption inherits Text { color: Theme.muted; font-size: 12px; overflow: elide; }
 export component Title inherits Text { color: Theme.text; font-size: 22px; font-weight: 650; overflow: elide; }
@@ -36,10 +36,10 @@ export component Button inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
     in property <bool> accented: false;
-    in property <string> glyph;
+    in property <image> glyph;
     callback clicked();
     min-height: 34px;
-    min-width: label.preferred-width + (glyph.is-empty ? 28px : 54px);
+    min-width: label.preferred-width + (glyph.width == 0 ? 28px : 54px);
     opacity: enabled ? 1 : 0.45;
     background: root.accented ? (pointer.pressed ? Theme.accent.darker(0.15) : pointer.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : pointer.has-hover ? Theme.hover : Theme.panel;
     border-radius: 8px;
@@ -52,7 +52,7 @@ export component Button inherits Rectangle {
     forward-focus: focus;
     HorizontalLayout {
         padding-left: 12px; padding-right: 12px; spacing: 8px; alignment: center;
-        if !root.glyph.is-empty: Icon { text: root.glyph; color: root.accented ? Theme.accent-text : Theme.muted; }
+        if root.glyph.width > 0: Icon { glyph: root.glyph; tone: root.accented ? Theme.accent-text : Theme.muted; }
         label := Text { text: root.text; color: root.accented ? Theme.accent-text : Theme.text; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
     }
     focus := FocusScope { enabled: root.enabled; key-pressed(event) => { if event.text == " " || event.text == "\n" { root.clicked(); return accept; } return reject; } }
@@ -63,7 +63,7 @@ export component PrimaryButton inherits Button { accented: true; }
 // 服务器、主导航和设置页签共用焦点与键盘逻辑，横向页签用下划线标出当前页面。
 export component NavItem inherits Rectangle {
     in property <string> text;
-    in property <string> glyph;
+    in property <image> glyph;
     in property <string> subtitle;
     in property <color> dot-color: Theme.muted;
     in property <bool> selected;
@@ -90,7 +90,7 @@ export component NavItem inherits Rectangle {
             width: 8px;
             Rectangle { y: (parent.height - self.height) / 2; width: 8px; height: 8px; border-radius: 4px; background: root.dot-color; }
         }
-        if !root.glyph.is-empty: Icon { text: root.glyph; }
+        if root.glyph.width > 0: Icon { glyph: root.glyph; }
         VerticalLayout {
             alignment: center; spacing: 2px;
             label := Text {
@@ -113,18 +113,18 @@ export component NavItem inherits Rectangle {
     pointer := TouchArea { enabled: root.enabled; clicked => { focus.focus(); root.clicked(); } }
 }
 
-// 有色图标底座统一五个页面的视觉语言；图形使用系统符号库并与文字标签同时显示。
+// 有色图标底座统一五个页面的视觉语言；图形使用内嵌矢量资源并与文字标签同时显示。
 export component IconTile inherits Rectangle {
-    in property <string> glyph;
+    in property <image> glyph;
     in property <color> tone: Theme.accent-ink;
     width: 44px; height: 44px; vertical-stretch: 0; border-radius: 11px;
     background: root.tone.with-alpha(Theme.dark ? 0.22 : 0.13);
-    Icon { text: root.glyph; width: parent.width; height: parent.height; font-size: 23px; color: root.tone; }
+    Icon { glyph: root.glyph; width: parent.width; height: parent.height; icon-size: 23px; tone: root.tone; }
 }
 
 // 为设置、日志与诊断卡片提供一致的标题和说明排版，长说明允许换行。
 export component SectionHeading inherits HorizontalLayout {
-    in property <string> glyph;
+    in property <image> glyph;
     in property <string> heading;
     in property <string> description;
     spacing: 14px;
@@ -147,7 +147,7 @@ export component StatusPill inherits Rectangle {
 
 // 标题栏按钮保留独立命中区域、无障碍名称与键盘操作，关闭按钮沿用 Windows 红色反馈。
 export component WindowButton inherits Rectangle {
-    in property <string> glyph;
+    in property <image> glyph;
     in property <string> label;
     in property <bool> close-button;
     callback clicked();
@@ -155,7 +155,7 @@ export component WindowButton inherits Rectangle {
     background: pointer.has-hover ? (close-button ? #c42b1c : Theme.hover) : transparent;
     accessible-role: button; accessible-label: label; accessible-action-default => { root.clicked(); }
     forward-focus: focus;
-    Icon { text: root.glyph; width: parent.width; height: parent.height; font-size: 10px; color: pointer.has-hover && root.close-button ? white : Theme.text; }
+    Icon { glyph: root.glyph; width: parent.width; height: parent.height; icon-size: 14px; tone: pointer.has-hover && root.close-button ? white : Theme.text; }
     focus := FocusScope { key-pressed(event) => { if event.text == " " || event.text == "\n" { root.clicked(); return accept; } return reject; } }
     pointer := TouchArea { clicked => { focus.focus(); root.clicked(); } }
 }

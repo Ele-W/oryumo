@@ -57,12 +57,12 @@ component ServiceCard inherits Panel {
         HorizontalLayout {
             spacing: 9px;
             Caption { text: "入口"; vertical-alignment: center; }
-            Text { text: root.tunnel.address; color: Theme.text; font-family: "Consolas"; font-size: 14px; min-width: 0px; overflow: elide; horizontal-stretch: 1; }
+            Text { text: root.tunnel.address; color: Theme.text; font-family: "monospace"; font-size: 14px; min-width: 0px; overflow: elide; horizontal-stretch: 1; }
         }
         HorizontalLayout {
             spacing: 9px;
             Caption { text: "目标"; }
-            Text { text: root.tunnel.target; color: Theme.muted; font-family: "Consolas"; font-size: 13px; min-width: 0px; overflow: elide; horizontal-stretch: 1; }
+            Text { text: root.tunnel.target; color: Theme.muted; font-family: "monospace"; font-size: 13px; min-width: 0px; overflow: elide; horizontal-stretch: 1; }
         }
         if !root.tunnel.detail.is-empty: Text { text: root.tunnel.detail; color: Theme.warning; wrap: word-wrap; font-size: 12px; }
         if root.expanded: VerticalLayout {
@@ -90,10 +90,10 @@ component ServiceCard inherits Panel {
             spacing: 8px;
             if root.tunnel.ready: PrimaryButton {
                 text: root.tool == 1 ? "打开远程桌面" : root.tool == 2 ? "打开 SSH 终端" : "打开网页";
-                glyph: "\u{E8A7}"; horizontal-stretch: 1; enabled: !root.busy;
+                glyph: @image-url("assets/icons/ExternalLink.svg"); horizontal-stretch: 1; enabled: !root.busy;
                 clicked => { root.open(root.tunnel.id, root.tool == 1 ? "rdp" : root.tool == 2 ? "ssh" : "web", root.ssh-user); }
             }
-            if !root.tunnel.ready: Button { text: "诊断"; glyph: "\u{E9D9}"; horizontal-stretch: 1; enabled: !root.busy; clicked => { root.diagnose(root.tunnel.id); } }
+            if !root.tunnel.ready: Button { text: "诊断"; glyph: @image-url("assets/icons/Activity.svg"); horizontal-stretch: 1; enabled: !root.busy; clicked => { root.diagnose(root.tunnel.id); } }
             Button { text: root.expanded ? "收起" : "详情"; clicked => { root.expanded = !root.expanded; } }
         }
     }

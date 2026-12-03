@@ -73,10 +73,13 @@ func validateExecutable(spec Spec) error {
 	return nil
 }
 
+// desktopID 区分登录时启动的窗口与需要守护运行的命令行后台。
+func desktopID(id string) bool { return strings.HasPrefix(id, "com.oryumo.connect.") }
+
 // commandMode 仅识别本产品的窗口启动参数，其余命令行 Agent 都属于后台模式。
 func commandMode(arguments []string) string {
 	for index, value := range arguments {
-		if value == "-startup-mode" && index+1 < len(arguments) && arguments[index+1] == "window" {
+		if (value == "-startup-mode" || value == "--startup-mode") && index+1 < len(arguments) && arguments[index+1] == "window" {
 			return "window"
 		}
 	}

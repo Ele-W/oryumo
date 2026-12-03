@@ -19,7 +19,7 @@ import (
 	"github.com/Ele-W/oryumo/v2/internal/localagent"
 )
 
-// serverRecord 只保存公开连接信息；各服务器的设备身份保存在自己目录下的 DPAPI 密文中。
+// serverRecord 只保存公开连接信息；各服务器的设备身份使用当前系统的安全存储并按目录隔离。
 type serverRecord struct {
 	ID        string             `json:"id"`
 	Name      string             `json:"name"`
@@ -164,7 +164,7 @@ func (a *App) serverStatus(record serverRecord) (localagent.Status, error) {
 	defer cancel()
 	response, err := localagent.Call(ctx, dir, localagent.Request{Operation: "key-status"})
 	if err != nil {
-		_, bindingErr := os.Stat(filepath.Join(dir, "device-binding.bin"))
+		bindingErr := localagent.BindingStatus(dir)
 		return localagent.Status{Bound: bindingErr == nil}, nil
 	}
 	if response.Error != "" {

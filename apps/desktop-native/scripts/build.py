@@ -41,6 +41,12 @@ def make_manifest(path, version, platform_asset):
                     encoding="utf-8")
 
 
+def write_licenses(destination):
+    """客户端同时分发产品和内嵌 Lucide 图标的许可文本。"""
+    license_files = [ROOT / "COPYING", ROOT / "docs/design/oryumo-v2/vendor/LICENSE.lucide"]
+    destination.write_bytes(b"\n\n".join(path.read_bytes() for path in license_files))
+
+
 def build_agent(destination, version, env):
     run("go", "build", "-trimpath", f"-ldflags=-s -w -X {DESKTOP_VERSION_SYMBOL}={version}",
         "-o", destination, "./cmd/oryumo-agent", cwd=V2, env=env)
@@ -73,7 +79,7 @@ def mac_bundle(stage, client, env, version, platform_asset):
         plistlib.dump(metadata, info)
     make_icon(resources / "Oryumo.icns")
     make_manifest(resources / "desktop-release.json", version, platform_asset)
-    shutil.copyfile(ROOT / "COPYING", resources / "COPYING")
+    write_licenses(resources / "COPYING")
     run("codesign", "--force", "--sign", "-", "--identifier", "com.oryumo.connect.agent", agent)
     run("codesign", "--force", "--sign", "-", bundle)
     run("codesign", "--verify", "--deep", "--strict", bundle)
@@ -84,7 +90,7 @@ def portable_bundle(stage, client, env, version, platform_asset):
     """Windows 和 Linux 共享平铺目录，更新程序只替换清单中的发行文件。"""
     suffix = client.suffix
     shutil.copy2(client, stage / client.name)
-    shutil.copyfile(ROOT / "COPYING", stage / "COPYING")
+    write_licenses(stage / "COPYING")
     make_manifest(stage / "desktop-release.json", version, platform_asset)
     build_agent(stage / ("oryumo-agent" + suffix), version, {**env, "CGO_ENABLED": "0"})
     # 发布前检查实际 PE 依赖，确保普通 Windows 用户无需另装 C++ 运行库。

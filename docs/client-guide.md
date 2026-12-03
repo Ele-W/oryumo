@@ -1,8 +1,8 @@
 # Oryumo 客户端安装与使用教程
 
-[返回项目首页](../README.md) · [下载桌面客户端](https://github.com/Ele-W/oryumo/releases/tag/desktop-v0.1.3) · [服务端开发说明](../v2/README.md)
+[返回项目首页](../README.md) · [下载桌面客户端](https://github.com/Ele-W/oryumo/releases/tag/desktop-v0.1.4) · [服务端开发说明](../v2/README.md)
 
-本教程的 Windows 部分对应 **Oryumo Connect 0.1.3**，使用设备密钥接入；macOS 部分保留 0.1.1 旧版账户流程。Linux 等命令行端通过 Web 签发的一次性登记码接入。旧版 `oryumo-client` 的 `vkey` 不用于 V2。
+Oryumo Connect 0.1.4 的 Windows、macOS 和 Linux 图形客户端使用相同的界面和设备密钥接入流程，可直接导入服务端导出的 `.oryumo.json`。命令行 Agent 使用 Web 签发的一次性登记码。
 
 <a id="connection"></a>
 
@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | 管理面 URL | `https://connect.example.com:28090` | 填完整来源，不附加 `/api`、路径或查询参数 |
 | Agent 地址 | `connect.example.com:28025` | 格式为 `主机:端口`，不加 `https://` |
-| 用户名、密码 | 管理员创建 | Web 管理及旧版 macOS 使用账户；新版 Windows 使用设备密钥，没有默认账户或开放注册 |
+| 用户名、密码 | 管理员创建 | Web 管理使用账户，三平台桌面端使用设备密钥，没有默认账户或开放注册 |
 | 私有 CA（如有） | PEM 证书文本或证书文件 | 桌面端粘贴 PEM 文本，CLI 传入 `-ca` 文件路径 |
 | 公开入口范围 | 如 TCP `31000–31049` | 以服务器实际允许的端口池为准 |
 
@@ -28,12 +28,12 @@
 
 ### 安装与接入
 
-1. 下载 [Windows x64 安装包](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.3/OryumoConnect-windows-x86_64-setup.exe)，运行向导并从开始菜单打开；也可完整解压 [便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.3/OryumoConnect-windows-x86_64.zip) 后运行 `oryumo-connect.exe`。窗口、Agent、版本清单与许可证须保留在同一目录，无需另装 Go、Rust 或 WebView2。
+1. 下载 [Windows x64 安装包](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-windows-x86_64-setup.exe)，运行向导并从开始菜单打开；也可完整解压 [便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-windows-x86_64.zip) 后运行 `oryumo-connect.exe`。窗口、Agent、版本清单与许可证须保留在同一目录，无需另装 Go、Rust 或 WebView2。
 2. 在“偏好设置 → 连接配置”填写管理地址、Agent 通道及可选私有 CA。远程使用时关闭本机回环开发模式，点击“保存服务器设置”。
 3. 在 Web 控制台创建设备并复制一次性设备密钥，回到“连接概览”粘贴并点击“连接此电脑”。密钥有效期为 10 分钟且只能成功使用一次。
 4. 设备在线后，在 Web 配置 TCP / HTTP 隧道。客户端“隧道工作台”显示真实公开地址、目标、生效版本和错误信息，可搜索、筛选和打开连接。
 
-![Windows 0.1.3 融合标题栏与隧道工作台](screenshots/desktop-windows-workbench-0.1.3.png)
+![Windows 0.1.4 服务器卡片与融合页签](screenshots/desktop-windows-workbench-0.1.4.png)
 
 ### 标题栏、主题与多服务器
 
@@ -56,9 +56,11 @@
 | 停止全部并退出 | 确认后停止本机所有服务器后台并退出，身份保留 |
 | 移除此服务器的本机身份 | 停止此项并移除本机身份，其他项继续运行，服务端设备记录保留 |
 
-顶部“检查更新”选择匹配 Windows 架构的完整包并校验 SHA-256，更新会短暂中断连接，失败时可回退文件，原有暂停项会保留。程序目录必须可写。旧版根目录账户身份需要先在设置中明确处理，不能直接充当新版多服务器设备密钥。
+“偏好设置 → 软件更新 → 检查更新”选择匹配本机系统和架构的完整包并校验 SHA-256，更新会短暂中断连接，失败时可回退文件，原有暂停项会保留。程序目录必须可写。旧版根目录账户身份需要先在设置中明确处理，不能直接充当新版多服务器设备密钥。
 
-系统登录自启位于“偏好设置 → 启动选项”，可选择仅后台或同时打开窗口。本期发布 Windows x64 客户端与配套服务端，macOS 保留原 0.1.1 包。
+![偏好设置中的软件更新](screenshots/desktop-windows-update-0.1.4.png)
+
+系统登录自启位于“偏好设置 → 启动选项”，可选择仅后台或同时打开窗口。三平台均支持这两种启动模式。
 
 <a id="macos"></a>
 
@@ -70,25 +72,27 @@
 
 | 处理器 | 使用方式 |
 | --- | --- |
-| Apple M 系列 | 首选 [macOS aarch64 DMG](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.1/OryumoConnect-macos-aarch64.dmg)，也提供[便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.1/OryumoConnect-macos-aarch64.zip) |
-| Intel | 当前未发布 Intel 桌面包；可在 Intel Mac [本机构建](#source)，或编译 CLI Agent |
+| Apple M 系列 | 首选 [macOS aarch64 DMG](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-macos-aarch64.dmg)，也提供[便携 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-macos-aarch64.zip) |
+| Intel | [macOS x86_64 DMG](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-macos-x86_64.dmg) 或 [ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-macos-x86_64.zip) |
 
 ### 安装并连接
 
 1. 打开 DMG，将 `Oryumo Connect.app` 拖到旁边的“Applications / 应用程序”入口，再从应用程序目录打开。不要直接在只读 DMG 中长期运行；复制完成后可以推出镜像。
 2. 也可完整解压 ZIP，把应用放到固定目录。需要当前用户专属位置时使用 `~/Applications`。当前包使用临时签名，尚未完成开发者签名、公证；若系统拦截，先核对发行来源，再按系统“隐私与安全性”的提示处理。不要从应用包内单独搬出 Agent。
-3. 填写管理面、Agent 地址、账户和可选 CA，登录后输入设备名称，点击“接入此电脑”。此处为旧版 macOS 账户流程，与 Windows 0.1.3 设备密钥流程不同。
+3. 从服务端设备页导出配置，在「连接概览」点击「导入配置并连接」。也可手动录入管理地址、Agent 通道、CA 和一次性设备密钥。
 4. 显示“已连接”后创建隧道，保存并等到“运行中”。
 
-macOS 的设备绑定使用当前用户 Keychain，连接配置位于 `~/Library/Application Support/OryumoConnect`。关窗后后台继续连接，重开窗口需重新登录；注销系统用户或电脑休眠期间不保证连接持续可用。
+macOS 的设备绑定使用当前用户 Keychain，连接配置位于 `~/Library/Application Support/OryumoConnect`。关窗后后台继续连接，重开窗口会读取已保存的设备身份；注销系统用户或电脑休眠期间不保证连接持续可用。
 
-macOS 应用内更新同样从顶部“检查更新”开始。0.1.0 的临时签名身份可能需要重新登记设备，0.1.1 起更新支持 Keychain 设备身份交接。本文使用 Windows 原生实拍说明共有字段，尚无 Mac 实机截图。
+macOS 在「偏好设置 → 软件更新」检查并安装更新。旧账户绑定需要在客户端确认处理后，才能以独立服务器身份重新接入。
 
 <a id="linux"></a>
 
-## 四、Linux 命令行客户端
+## 四、Linux 客户端
 
-当前没有 Linux 原生桌面包或已发布的 Linux Agent 附件，使用 Go 1.26+ 从源码编译。编译时需要网络下载模块，运行 Agent 不需要 Node.js 或桌面环境。
+Linux 图形桌面请下载 [x86_64 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-linux-x86_64.zip) 或 [ARM64 ZIP](https://github.com/Ele-W/oryumo/releases/download/desktop-v0.1.4/OryumoConnect-linux-aarch64.zip)，完整解压到当前用户可写的固定目录，运行 `./oryumo-connect`。本版以 Ubuntu 24.04 为构建基线。桌面需提供 OpenGL、中文字体和已解锁的 Secret Service 密钥环。Ubuntu 可安装 `libsecret-tools gnome-keyring fonts-noto-cjk zenity xdg-utils`。配置导入也支持 KDE 的 kdialog，SSH 使用系统终端和 OpenSSH，远程桌面使用 FreeRDP 或 Remmina。
+
+无图形环境可使用命令行 Agent，构建需要 Go 1.26+。
 
 ### 编译并首次接入
 
@@ -194,7 +198,7 @@ mkdir -p "$HOME/Library/Application Support/OryumoCLI"
 ### TCP：本地网站、SSH、远程桌面
 
 1. 在 Agent 所在电脑确认目标服务可用，例如本地网站已经监听 `127.0.0.1:3000`。
-2. 在 Web“隧道 → 新建隧道”选择用途模板，再进入“连接配置”。Windows 0.1.3 客户端用于读取当前设备隧道、诊断与快捷连接。
+2. 在 Web“隧道 → 新建隧道”选择用途模板，再进入“连接配置”。三平台 0.1.4 客户端用于读取当前设备隧道、诊断与快捷连接。
 3. 填写名称、所属设备、协议 TCP、本地目标和可申请的公开端口。
 
 ![Web 隧道连接配置，截图中的端口由演示环境动态分配](screenshots/web-tunnel-setup.png)
@@ -254,4 +258,4 @@ cd oryumo
 python3 apps/desktop-native/scripts/build.py
 ```
 
-Windows 可以使用 `py -3 apps/desktop-native/scripts/build.py`。脚本只接受 Windows / macOS，不生成 Linux 桌面端。需要原生安装器时，再运行 `apps/desktop-native/scripts/package_installer.py --zip 平台ZIP路径`；Windows 打包还需要 Inno Setup 6。Intel Mac 或其他架构的源码构建入口不等于该平台已有官方发行包或已经完成实机验收。更多细节见 [Rust 桌面端说明](../apps/desktop-native/README.md)。
+Windows 可以使用 `py -3 apps/desktop-native/scripts/build.py`。脚本在对应的 Windows、macOS 或 Linux 系统生成便携更新包。Windows 和 macOS 可继续运行 `apps/desktop-native/scripts/package_installer.py --zip 平台ZIP路径` 制作安装包，Windows 另需 Inno Setup 6。更多细节见 [Rust 桌面端说明](../apps/desktop-native/README.md)。

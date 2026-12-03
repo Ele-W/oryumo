@@ -29,7 +29,7 @@ func ApplyUpdateBinding(dir, action string, input io.Reader) error {
 	payload, err := io.ReadAll(io.LimitReader(input, (2<<20)+1))
 	var saved binding
 	if err != nil || len(payload) > 2<<20 || json.Unmarshal(payload, &saved) != nil ||
-		saved.Owner == "" || len(saved.DeviceID) != 64 || len(saved.Token) != 64 {
+		(saved.Owner == "" && saved.Mode != "device_key") || len(saved.DeviceID) != 64 || len(saved.Token) != 64 {
 		return errors.New("设备凭据交接数据无效")
 	}
 	if _, err = desktopnet.Normalize(saved.Profile); err != nil {

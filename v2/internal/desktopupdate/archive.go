@@ -84,7 +84,7 @@ func allowedEntry(name string) bool {
 		return name == macBundleName || name == macBundleName+"/Contents" || strings.HasPrefix(name, macBundleName+"/Contents/")
 	}
 	switch name {
-	case "oryumo-connect.exe", "oryumo-agent.exe", "COPYING", manifestName:
+	case clientName(), agentName(), "COPYING", manifestName:
 		return true
 	default:
 		return false

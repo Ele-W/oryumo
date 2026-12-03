@@ -74,7 +74,11 @@ func RunBridge(input io.Reader, output io.Writer, dir string) error {
 	// 连接工具在原生桥接层启动，Rust 界面只能传固定类型和隧道标识。
 	ConfigureConnectionLauncher(app, OpenSystemConnection)
 	// 自启登记窗口程序，后台桥接和每个服务器 Agent 均保持固定的同目录程序入口。
-	app.windowExecutable = filepath.Join(filepath.Dir(path), "oryumo-connect.exe")
+	windowName := "oryumo-connect"
+	if runtime.GOOS == "windows" {
+		windowName += ".exe"
+	}
+	app.windowExecutable = filepath.Join(filepath.Dir(path), windowName)
 	ConfigureServerLauncher(app, func(dir string) error {
 		process, err := SpawnAgent(path, dir)
 		if err == nil {
@@ -113,7 +117,7 @@ func RunBridge(input io.Reader, output io.Writer, dir string) error {
 func dispatchBridge(app *App, updater *updateSession, req bridgeRequest) (any, error) {
 	switch req.Operation {
 	case "boot":
-		_, legacyError := os.Stat(filepath.Join(app.dir, "device-binding.bin"))
+		legacyError := localagent.BindingStatus(app.dir)
 		return struct {
 			BootInfo
 			Version       string               `json:"version"`

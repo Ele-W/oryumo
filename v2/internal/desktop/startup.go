@@ -10,6 +10,8 @@ import (
 	"sync"
 
 	"github.com/Ele-W/oryumo/v2/internal/autostart"
+
+	"github.com/Ele-W/oryumo/v2/internal/localagent"
 )
 
 // startupPreference 只记住未启用时的模式偏好，不包含服务器密钥、设备身份或账户信息。
@@ -104,7 +106,7 @@ func (a *App) StartSavedServers() error {
 	var failures []error
 	for _, record := range records {
 		directory, _ := a.serverDirectory(record.ID)
-		if _, err := os.Stat(filepath.Join(directory, "device-binding.bin")); errors.Is(err, os.ErrNotExist) {
+		if err := localagent.BindingStatus(directory); errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		wait.Go(func() {

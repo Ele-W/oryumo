@@ -67,7 +67,7 @@ func assetName() string {
 		system = "macos"
 	}
 	arch := map[string]string{"arm64": "aarch64", "amd64": "x86_64"}[runtime.GOARCH]
-	if arch == "" || (system != "macos" && system != "windows") {
+	if arch == "" || (system != "macos" && system != "windows" && system != "linux") {
 		return ""
 	}
 	return "OryumoConnect-" + system + "-" + arch + ".zip"

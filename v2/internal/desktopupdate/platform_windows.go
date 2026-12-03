@@ -85,42 +85,6 @@ func moveReplacing(source, target string) error {
 	return err
 }
 
-func swapInstall(current, replacement, stage string) (func() error, error) {
-	backup := filepath.Join(stage, "backup")
-	if err := os.Mkdir(backup, 0700); err != nil {
-		return nil, err
-	}
-	names := []string{"oryumo-connect.exe", "oryumo-agent.exe", "COPYING", manifestName}
-	for _, name := range names {
-		source := filepath.Join(current, name)
-		if !regular(source) {
-			return nil, errors.New("客户端目录缺少发行包文件")
-		}
-		if err := copyFile(source, filepath.Join(backup, name), 0600); err != nil {
-			return nil, err
-		}
-	}
-	var changed []string
-	restore := func() error {
-		var restoreErr error
-		for i := len(changed) - 1; i >= 0; i-- {
-			name := changed[i]
-			restoreErr = errors.Join(restoreErr, moveReplacing(filepath.Join(backup, name), filepath.Join(current, name)))
-		}
-		return restoreErr
-	}
-	for _, name := range names {
-		if err := moveReplacing(filepath.Join(replacement, name), filepath.Join(current, name)); err != nil {
-			if rollbackErr := restore(); rollbackErr != nil {
-				return nil, restoreFailure{errors.Join(err, rollbackErr)}
-			}
-			return nil, err
-		}
-		changed = append(changed, name)
-	}
-	return restore, nil
-}
-
 func cleanStage(dir string) {
 	// The helper's own .exe can remain locked until its process exits.
 	if os.RemoveAll(dir) != nil {

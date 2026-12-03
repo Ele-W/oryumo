@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/Ele-W/oryumo/v2/internal/desktopnet"
+
+	"github.com/Ele-W/oryumo/v2/internal/localagent"
 )
 
 // validateProfile 只校验公开地址和证书，不发起网络请求，也不要求设备已经接入。
@@ -27,7 +29,7 @@ func validateProfile(profile desktopnet.Profile) (desktopnet.Profile, error) {
 // requireUnboundProfile 防止公开设置与已加密保存的设备身份指向不同服务器。
 // 即使凭据已经损坏也保留原文件，必须由用户明确移除身份后才能更改连接参数。
 func requireUnboundProfile(dir string) error {
-	_, err := os.Stat(filepath.Join(dir, "device-binding.bin"))
+	err := localagent.BindingStatus(dir)
 	if err == nil {
 		return errors.New("更换服务器前，请先移除本机密钥")
 	}

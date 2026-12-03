@@ -3,6 +3,7 @@
 package autostart
 
 import (
+	"encoding/xml"
 	"errors"
 	"os"
 	"path/filepath"
@@ -27,12 +28,24 @@ func Query(id string) (Status, error) {
 	if err != nil {
 		return state, err
 	}
-	_, err = os.Stat(path)
+	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return state, nil
 	}
-	state.Enabled = err == nil
-	return state, err
+	if err != nil {
+		return state, err
+	}
+	// 本产品的 plist 仅包含一组程序参数，从系统实际登记值回读窗口路径和模式。
+	var definition struct {
+		Arguments []string `xml:"dict>array>string"`
+	}
+	if err = xml.Unmarshal(data, &definition); err != nil || len(definition.Arguments) == 0 {
+		return state, errors.New("无法读取登录启动项")
+	}
+	state.Enabled = true
+	state.Executable = definition.Arguments[0]
+	state.Mode = commandMode(definition.Arguments)
+	return state, nil
 }
 
 // Enable 只登记下一次登录所需的定义，不 bootstrap 新进程，避免替换当前正在使用的设备连接。
@@ -40,7 +53,7 @@ func Enable(spec Spec) (Status, error) {
 	if err := validateExecutable(spec); err != nil {
 		return Status{}, err
 	}
-	if spec.Mode != "background" {
+	if spec.Mode != "background" && !desktopID(spec.ID) {
 		return Status{}, errors.New("macOS 命令行客户端仅支持后台自启")
 	}
 	path, err := agentPath(spec.ID)

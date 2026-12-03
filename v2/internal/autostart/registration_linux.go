@@ -33,6 +33,9 @@ func systemctl(arguments ...string) error {
 
 // Query 同时检查定义和启用状态，文件存在并不代表 systemd 已经启用此单元。
 func Query(id string) (Status, error) {
+	if desktopID(id) {
+		return desktopRegistration(id, nil, false)
+	}
 	path, err := servicePath(id)
 	state := Status{Supported: true, Mode: "background", Location: path}
 	if err != nil {
@@ -63,6 +66,9 @@ func Query(id string) (Status, error) {
 func Enable(spec Spec) (Status, error) {
 	if err := validateExecutable(spec); err != nil {
 		return Status{}, err
+	}
+	if desktopID(spec.ID) {
+		return desktopRegistration(spec.ID, &spec, false)
 	}
 	if spec.Mode != "background" {
 		return Status{}, errors.New("Linux 命令行客户端仅支持后台自启")
@@ -98,6 +104,9 @@ func Enable(spec Spec) (Status, error) {
 
 // Disable 取消下次用户会话启动，不停止当前正在运行的设备连接。
 func Disable(id string) (Status, error) {
+	if desktopID(id) {
+		return desktopRegistration(id, nil, true)
+	}
 	path, err := servicePath(id)
 	if err != nil {
 		return Status{}, err
