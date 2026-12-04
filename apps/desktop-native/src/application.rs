@@ -180,7 +180,13 @@ fn connect_actions(ui: &ConnectWindow, sender: &Sender<Job>) {
     ui.on_select_server(move |id| {
         if let Some(ui) = window.upgrade() {
             // 重选当前服务器保留草稿，正在提交时也不清除已输入的密钥。
-            if ui.get_busy() || ui.get_selected_server() == id {
+            if ui.get_busy() {
+                return;
+            }
+            if ui.get_selected_server() == id {
+                if ui.get_mac_workspace() && !id.is_empty() {
+                    ui.set_page(WorkspacePage::ServerDetails);
+                }
                 return;
             }
             ui.set_profile_dirty(false);
@@ -228,7 +234,7 @@ fn connect_actions(ui: &ConnectWindow, sender: &Sender<Job>) {
     let tx = sender.clone();
     ui.on_diagnose(move |id| {
         if let Some(ui) = window.upgrade() {
-            ui.set_page(2);
+            ui.set_page(WorkspacePage::Diagnostics);
             send(
                 &ui,
                 &tx,
@@ -469,6 +475,10 @@ fn present(
     marker: Option<PathBuf>,
 ) {
     let changes = result.as_ref().ok();
+    let just_added_server = ui.get_page() == WorkspacePage::AddServer
+        && interactive
+        && !state.selected.is_empty()
+        && state.selected != ui.get_selected_server().as_str();
     if !ui.get_profile_dirty()
         || changes.is_some_and(|value| value.profile_saved || value.clear_key)
     {
@@ -521,13 +531,22 @@ fn present(
             ServerRow {
                 id: server.id.clone().into(),
                 name: name.into(),
+                address: server.profile.server.clone().into(),
                 status: subtitle.into(),
+                status_label: label.into(),
                 online: status.connected,
                 running: status.running,
                 needs_attention,
             }
         })
         .collect();
+    ui.set_selected_server_name(
+        servers
+            .iter()
+            .find(|server| server.id.as_str() == state.selected)
+            .map(|server| server.name.clone())
+            .unwrap_or_default(),
+    );
     if !ui.get_servers().iter().eq(servers.iter().cloned()) {
         ui.set_servers(ModelRc::new(VecModel::from(servers)));
     }
@@ -540,6 +559,7 @@ fn present(
             .count() as i32,
     );
     ui.set_server_count(state.servers.len() as i32);
+    ui.set_servers_loaded(state.servers_loaded);
     ui.set_background_running(state.servers.iter().any(|server| server.status.running));
     let rows: Vec<_> = state
         .tunnels
@@ -660,6 +680,11 @@ fn present(
     } else {
         ui.set_diagnostics(ModelRc::new(VecModel::from(Vec::<DiagnosticRow>::new())));
     }
+    if ui.get_mac_workspace()
+        && (just_added_server || changes.is_some_and(|value| value.open_server))
+    {
+        ui.set_page(WorkspacePage::ServerDetails);
+    }
     match result {
         Ok(changes) => {
             if interactive {
@@ -669,8 +694,8 @@ fn present(
             if changes.clear_key {
                 ui.set_device_key("".into());
             }
-            if changes.booted && ui.get_bound() {
-                ui.set_page(1);
+            if changes.booted && ui.get_bound() && !ui.get_mac_workspace() {
+                ui.set_page(WorkspacePage::Tunnels);
             }
             if changes.booted
                 && state.version == env!("CARGO_PKG_VERSION")

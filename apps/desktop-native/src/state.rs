@@ -186,6 +186,7 @@ pub struct Workspace {
     pub hostname: String,
     pub version: String,
     pub servers: Vec<Server>,
+    pub servers_loaded: bool,
     pub selected: String,
     pub local: Local,
     pub tunnels: Vec<Tunnel>,
@@ -242,6 +243,7 @@ pub struct Changes {
     pub clear_key: bool,
     pub quit: bool,
     pub booted: bool,
+    pub open_server: bool,
     pub profile_saved: bool,
     pub appearance_saved: bool,
     pub startup_saved: bool,
@@ -304,6 +306,7 @@ impl Workspace {
                     };
                 }
                 self.refresh(bridge)?;
+                changes.open_server = self.servers.iter().any(|server| server.id == self.selected);
             }
             Action::Save(profile) => {
                 // 新条目由后台分配独立标识；编辑已有条目时只按当前标识保存。
@@ -442,6 +445,7 @@ impl Workspace {
     /// 只查询选中设备的隧道，旧列表读取失败时显式标注，避免把故障当作空列表。
     fn refresh(&mut self, bridge: &mut Bridge) -> Result<(), Failure> {
         self.servers = bridge.call(json!({"operation":"servers"}))?;
+        self.servers_loaded = true;
         self.local = Local::default();
         if let Some(server) = self.servers.iter().find(|value| value.id == self.selected) {
             self.profile = server.profile.clone();

@@ -1,11 +1,14 @@
 import { CheckBox, ComboBox, LineEdit, ScrollView, TextEdit, Palette } from "std-widgets.slint";
 import { Theme, Icon, Caption, Title, Panel, Button, PrimaryButton, NavItem, SectionHeading, StatusPill, WindowButton, ColorPalette } from "components.slint";
 
+import { ConnectionOverview, ServerRow } from "connection-overview.slint";
 import { ServiceGrid, TunnelRow } from "service-grid.slint";
+export { ServerRow } from "connection-overview.slint";
 export { TunnelRow } from "service-grid.slint";
 
+export enum WorkspacePage { overview, tunnels, diagnostics, logs, settings, add-server, server-details }
+
 // 窗口模型只包含公开信息，设备令牌不进入 Slint 属性。
-export struct ServerRow { id: string, name: string, status: string, online: bool, running: bool, needs-attention: bool }
 export struct DiagnosticRow { id: string, title: string, status: string, label: string, message: string, duration: string }
 export struct LogRow { time: string, message: string }
 
@@ -90,8 +93,21 @@ export component ConnectWindow inherits Window {
     in property <bool> mac-sidebar-material;
     in-out property <color> accent-ink <=> Theme.accent-ink;
     out property <length> sidebar-width: root.mac-workspace ? 204px : 228px;
-    private property <bool> adding-server: root.page == 0 && root.selected-server.is-empty;
-    private property <string> page-title: root.page == 0 ? (root.adding-server ? "添加服务器" : "连接概览") : root.page == 1 ? "隧道工作台" : root.page == 2 ? "连接诊断" : root.page == 3 ? "连接日志" : "偏好设置";
+    private property <bool> adding-server: root.mac-workspace ? root.page == WorkspacePage.add-server : root.page == WorkspacePage.overview && root.selected-server.is-empty;
+    private property <bool> showing-server-details: !root.selected-server.is-empty &&
+        (root.mac-workspace ? root.page == WorkspacePage.server-details : root.page == WorkspacePage.overview);
+    private property <[{ name: string, glyph: image, page: WorkspacePage }]> navigation: [
+        { name: "连接概览", glyph: @image-url("assets/icons/Monitor.svg"), page: WorkspacePage.overview },
+        { name: "隧道工作台", glyph: @image-url("assets/icons/Network.svg"), page: WorkspacePage.tunnels },
+        { name: "连接诊断", glyph: @image-url("assets/icons/Activity.svg"), page: WorkspacePage.diagnostics },
+        { name: "连接日志", glyph: @image-url("assets/icons/ScrollText.svg"), page: WorkspacePage.logs }
+    ];
+    private property <string> page-title: root.adding-server ? "添加服务器"
+        : root.page == WorkspacePage.server-details ? (root.selected-server-name.is-empty ? "服务器详情" : root.selected-server-name)
+        : root.page == WorkspacePage.tunnels ? "隧道工作台"
+        : root.page == WorkspacePage.diagnostics ? "连接诊断"
+        : root.page == WorkspacePage.logs ? "连接日志"
+        : root.page == WorkspacePage.settings ? "偏好设置" : "连接概览";
     in-out property <int> settings-tab;
     in-out property <float> color-hue;
     in-out property <float> color-saturation;
@@ -106,7 +122,7 @@ export component ConnectWindow inherits Window {
     in-out property <color> accent <=> Theme.accent;
     in-out property <color> accent-text <=> Theme.accent-text;
     in-out property <ColorScheme> color-scheme <=> Palette.color-scheme;
-    in-out property <int> page;
+    in-out property <WorkspacePage> page: WorkspacePage.overview;
     in-out property <string> server;
     in-out property <string> bridge;
     in-out property <string> ca;
@@ -117,6 +133,7 @@ export component ConnectWindow inherits Window {
     in-out property <string> tunnel-query;
     in-out property <int> tunnel-filter;
     in property <string> selected-server;
+    in property <string> selected-server-name;
     in-out property <string> confirmation;
     in-out property <int> appearance-mode;
     in-out property <string> accent-input;
@@ -149,6 +166,7 @@ export component ConnectWindow inherits Window {
         ? "正在处理…" : !root.feedback.is-empty ? root.feedback : root.background-running
         ? "后台持续运行，关闭窗口不会断开连接" : "";
     in property <int> server-count;
+    in property <bool> servers-loaded;
     in property <int> tunnel-count;
     in property <int> running-count;
     in property <[ServerRow]> servers;
@@ -181,8 +199,13 @@ export component ConnectWindow inherits Window {
     apply-theme => { root.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
     function show-updates() {
         root.settings-tab = 3;
-        root.page = 4;
+        root.page = WorkspacePage.settings;
         if root.available-version.is-empty && !root.busy { root.update(); }
+    }
+    function show-add-server() {
+        root.select-server("");
+        root.page = root.mac-workspace ? WorkspacePage.add-server : WorkspacePage.overview;
+        body-scroll.content-y = 0px;
     }
     // Linux 由当前图形会话持有剪贴板，请求粘贴时仍可读取复制的地址或报告。
     // 使用框架的文本控件可同时适配原生 Wayland 和 X11，不抢占输入焦点。
@@ -225,9 +248,9 @@ export component ConnectWindow inherits Window {
                     Rectangle { width: 1px; background: Theme.line; }
                     HorizontalLayout {
                         padding-left: 12px; padding-top: 9px; padding-bottom: 9px; spacing: 4px; horizontal-stretch: 0;
-                        for name[index] in ["连接概览", "隧道工作台", "连接诊断", "连接日志"]: NavItem {
-                            text: name; min-width: 110px;
-                            max-width: self.min-width; header-tab: true; selected: root.page == index; clicked => { root.page = index; }
+                        for item in root.navigation: NavItem {
+                            text: item.name; min-width: 110px;
+                            max-width: self.min-width; header-tab: true; selected: root.page == item.page; clicked => { root.page = item.page; }
                         }
                     }
                     // 留白独占剩余宽度，拖动命中区域与页签、系统按钮没有重叠。
@@ -273,22 +296,17 @@ export component ConnectWindow inherits Window {
                                 padding-left: 8px;
                                 Caption { text: "工作区"; height: 20px; vertical-alignment: center; font-weight: 600; }
                             }
-                            for item[index] in [
-                                { name: "连接概览", glyph: @image-url("assets/icons/Monitor.svg") },
-                                { name: "隧道工作台", glyph: @image-url("assets/icons/Network.svg") },
-                                { name: "连接诊断", glyph: @image-url("assets/icons/Activity.svg") },
-                                { name: "连接日志", glyph: @image-url("assets/icons/ScrollText.svg") }
-                            ]: NavItem {
+                            for item in root.navigation: NavItem {
                                 text: item.name; glyph: item.glyph;
-                                selected: root.page == index && !root.adding-server;
-                                clicked => { root.page = index; }
+                                selected: root.page == item.page;
+                                clicked => { root.page = item.page; }
                             }
                         }
                         HorizontalLayout {
                             padding-left: root.mac-workspace ? 8px : 0px;
                             Caption { text: "服务器"; height: root.mac-workspace ? 20px : 25px; vertical-alignment: center; font-weight: 600; }
                         }
-                        NavItem { text: "添加服务器"; glyph: @image-url("assets/icons/Plus.svg"); selected: root.adding-server; enabled: !root.busy; clicked => { root.select-server(""); root.page = 0; body-scroll.content-y = 0px; } }
+                        NavItem { text: "添加服务器"; glyph: @image-url("assets/icons/Plus.svg"); selected: root.adding-server; enabled: !root.busy; clicked => { root.show-add-server(); } }
                         // 长列表只滚动服务器区域，底部偏好设置和服务器总数保持可见。
                         ScrollView {
                             horizontal-scrollbar-policy: always-off;
@@ -296,7 +314,7 @@ export component ConnectWindow inherits Window {
                             VerticalLayout {
                                 padding-right: 2px; alignment: start; spacing: root.mac-workspace ? 3px : 5px;
                                 for server in root.servers: NavItem {
-                                    text: server.name; subtitle: server.status; selected: server.id == root.selected-server;
+                                    text: server.name; subtitle: server.status; selected: (!root.mac-workspace || root.page == WorkspacePage.server-details) && server.id == root.selected-server;
                                     dot-color: server.needs-attention ? Theme.warning : server.online ? Theme.success : server.running ? Theme.warning : Theme.muted;
                                     enabled: !root.busy; clicked => { root.select-server(server.id); }
                                 }
@@ -304,7 +322,7 @@ export component ConnectWindow inherits Window {
                         }
                         if !root.mac-workspace || root.server-count > 0: Caption { text: root.online-count + " / " + root.server-count + " 台服务器在线"; }
                         Rectangle { height: 1px; background: Theme.line; }
-                        NavItem { text: "偏好设置"; glyph: @image-url("assets/icons/Settings.svg"); selected: root.page == 4; clicked => { root.page = 4; } }
+                        NavItem { text: "偏好设置"; glyph: @image-url("assets/icons/Settings.svg"); selected: root.page == WorkspacePage.settings; clicked => { root.page = WorkspacePage.settings; } }
                         if !root.mac-workspace: Caption { text: "v" + root.version; font-size: 11px; }
                         if root.mac-workspace: HorizontalLayout {
                             height: 27px; padding-left: 8px;
@@ -319,7 +337,7 @@ export component ConnectWindow inherits Window {
                     if root.mac-workspace: HorizontalLayout {
                         height: 46px; padding-right: 16px; padding-top: 8px; padding-bottom: 8px; spacing: 4px;
                         TitleDragArea { horizontal-stretch: 1; toggle-maximized => { root.maximized = !root.maximized; } }
-                        if root.page != 4 && !root.adding-server: WindowButton {
+                        if root.page != WorkspacePage.settings && !root.adding-server: WindowButton {
                             width: 30px; height: 30px; glyph-size: 15px; label: "刷新"; glyph: @image-url("assets/icons/RotateCw.svg");
                             ink: Theme.muted; enabled: !root.busy; clicked => { root.refresh(); }
                         }
@@ -349,20 +367,34 @@ export component ConnectWindow inherits Window {
                                     spacing: 4px; horizontal-stretch: 1;
                                     Title { text: root.page-title; font-size: root.mac-workspace ? 25px : 29px; }
                                     if root.mac-workspace && root.adding-server: Caption { text: "导入服务端配置即可连接，也可以手动添加。"; }
-                                    if root.page != 4 && (!root.mac-workspace || (!root.adding-server && !root.hostname.is-empty)): Caption { text: "设备  " + root.hostname; }
+                                    if root.page != WorkspacePage.settings && (!root.mac-workspace || (!root.adding-server && !root.hostname.is-empty)): Caption { text: "设备  " + root.hostname; }
                                 }
-                                if root.page == 1: PrimaryButton { text: "一键诊断"; glyph: @image-url("assets/icons/Activity.svg"); max-height: 36px; max-width: root.mac-workspace ? self.min-width : 10000px; vertical-stretch: 0; enabled: !root.busy; clicked => { root.diagnose(""); } }
+                                if root.page == WorkspacePage.tunnels: PrimaryButton { text: "一键诊断"; glyph: @image-url("assets/icons/Activity.svg"); max-height: 36px; max-width: root.mac-workspace ? self.min-width : 10000px; vertical-stretch: 0; enabled: !root.busy; clicked => { root.diagnose(""); } }
+                                if root.mac-workspace && root.page == WorkspacePage.overview && root.server-count > 0: Button {
+                                    text: "添加服务器"; glyph: @image-url("assets/icons/Plus.svg");
+                                    max-width: self.min-width; max-height: 32px; vertical-stretch: 0;
+                                    enabled: !root.busy; clicked => { root.show-add-server(); }
+                                }
                                 if root.mac-workspace && root.adding-server: PrimaryButton {
                                     text: "导入配置…"; glyph: @image-url("assets/icons/FolderOpen.svg");
                                     max-width: self.min-width; max-height: 32px; vertical-stretch: 0;
-                                    enabled: !root.busy; clicked => { root.import-config(); }
+                                    enabled: !root.busy && root.selected-server.is-empty; clicked => { root.import-config(); }
                                 }
                                 if !root.mac-workspace: Button { text: "刷新"; glyph: @image-url("assets/icons/RotateCw.svg"); max-height: 36px; enabled: !root.busy; vertical-stretch: 0; horizontal-stretch: 1; clicked => { root.refresh(); } }
                             }
-                            // 接入概览分别呈现设备身份和导入/密钥入口，已绑定服务器可独立暂停或恢复。
-                            if root.page == 0: VerticalLayout {
+                            if root.mac-workspace && root.page == WorkspacePage.overview: ConnectionOverview {
+                                servers: root.servers;
+                                online-count: root.online-count;
+                                loaded: root.servers-loaded;
+                                busy: root.busy;
+                                add-server => { root.show-add-server(); }
+                                open-server(id) => { root.select-server(id); }
+                                refresh => { root.refresh(); }
+                            }
+                            // 添加页与服务器详情复用接入区，表单仅编辑当前草稿。
+                            if root.showing-server-details || (root.adding-server && root.selected-server.is-empty): VerticalLayout {
                                 spacing: 14px;
-                                if !root.selected-server.is-empty: Panel {
+                                if root.showing-server-details: Panel {
                                     height: identity-layout.min-height;
                                     identity-layout := VerticalLayout {
                                         padding: 20px; spacing: 13px;
@@ -380,15 +412,15 @@ export component ConnectWindow inherits Window {
                                         if !root.local-error.is-empty: Text { text: root.local-error; color: Theme.warning; wrap: word-wrap; }
                                         HorizontalLayout {
                                             spacing: 8px;
-                                            if root.bound: PrimaryButton { text: "进入隧道工作台"; clicked => { root.page = 1; } }
+                                            if root.bound: PrimaryButton { text: "进入隧道工作台"; clicked => { root.page = WorkspacePage.tunnels; } }
                                             if root.bound: Button { text: root.running ? "暂停连接" : "恢复连接"; enabled: !root.busy; clicked => { root.server-action(root.running ? "pause" : "start"); } }
-                                            Button { text: "连接配置"; clicked => { root.settings-tab = 1; root.page = 4; } }
+                                            Button { text: "连接配置"; clicked => { root.settings-tab = 1; root.page = WorkspacePage.settings; } }
                                             Rectangle { horizontal-stretch: 1; }
                                         }
                                     }
                                 }
                                 // 无需设备密钥即可独立保存；保存后自动选中新项，随时可以接入。
-                                if root.selected-server.is-empty: Panel {
+                                if root.adding-server: Panel {
                                     height: add-layout.min-height;
                                     add-layout := VerticalLayout {
                                         padding: root.mac-workspace ? 18px : 20px;
@@ -438,7 +470,7 @@ export component ConnectWindow inherits Window {
                                 }
                             }
                             // 搜索与筛选继续在当前服务器的真实数据上执行；列表过期时保留诊断提示。
-                            if root.page == 1: VerticalLayout {
+                            if root.page == WorkspacePage.tunnels: VerticalLayout {
                                 spacing: 12px;
                                 HorizontalLayout {
                                     spacing: 10px;
@@ -466,7 +498,7 @@ export component ConnectWindow inherits Window {
                                 }
                             }
                             // 诊断摘要与分项结果共享卡片语义，失败、注意和跳过分别显示文字状态。
-                            if root.page == 2: VerticalLayout {
+                            if root.page == WorkspacePage.diagnostics: VerticalLayout {
                                 spacing: 12px;
                                 Panel {
                                     height: report-layout.min-height;
@@ -499,7 +531,7 @@ export component ConnectWindow inherits Window {
                                 }
                             }
                             // 用同一张日志卡承载完整时间和原始消息，长记录自动换行。
-                            if root.page == 3: Panel {
+                            if root.page == WorkspacePage.logs: Panel {
                                 height: logs-layout.min-height;
                                 logs-layout := VerticalLayout {
                                     padding: 20px; spacing: 0px;
@@ -514,7 +546,7 @@ export component ConnectWindow inherits Window {
                                     }
                                 }
                             }
-                            if root.page == 4: VerticalLayout {
+                            if root.page == WorkspacePage.settings: VerticalLayout {
                                 spacing: 18px;
                                 // 客户端更新属于全局设置，与选中的服务器无关。
                                 HorizontalLayout {

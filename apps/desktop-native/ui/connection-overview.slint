@@ -1,0 +1,92 @@
+import { Button, Caption, IconTile, NavItem, Panel, PrimaryButton, Theme, Title } from "components.slint";
+
+// 这里只展示后台已保存的公开连接信息。
+export struct ServerRow {
+    id: string, name: string, address: string, status: string, status-label: string,
+    online: bool, running: bool, needs-attention: bool
+}
+
+component OverviewCount inherits VerticalLayout {
+    in property <int> count;
+    in property <string> label;
+    in property <color> tone: Theme.text;
+    horizontal-stretch: 1;
+    spacing: 3px;
+    Text { text: root.count; color: root.tone; font-size: 27px; font-weight: 650; }
+    Caption { text: root.label; }
+}
+
+export component ConnectionOverview inherits VerticalLayout {
+    in property <[ServerRow]> servers;
+    in property <int> online-count;
+    in property <bool> loaded;
+    in property <bool> busy;
+    callback add-server();
+    callback open-server(string);
+    callback refresh();
+    spacing: 18px;
+
+    if !root.loaded || root.servers.length == 0: Panel {
+        height: empty-content.min-height;
+        empty-content := VerticalLayout {
+            padding: 30px; alignment: center; spacing: 9px;
+            HorizontalLayout {
+                alignment: center;
+                IconTile { glyph: @image-url("assets/icons/Network.svg"); }
+            }
+            Title {
+                text: root.loaded ? "尚未添加服务器" : root.busy ? "正在读取服务器…" : "服务器列表暂不可用";
+                font-size: 17px; horizontal-alignment: center;
+            }
+            if root.loaded: Caption { text: "添加服务器后，可在这里查看连接状态。"; horizontal-alignment: center; }
+            HorizontalLayout {
+                alignment: center;
+                if root.loaded: PrimaryButton {
+                    text: "添加服务器"; glyph: @image-url("assets/icons/Plus.svg"); enabled: !root.busy;
+                    clicked => { root.add-server(); }
+                }
+                if !root.loaded && !root.busy: Button { text: "重新读取"; clicked => { root.refresh(); } }
+            }
+        }
+    }
+
+    if root.loaded && root.servers.length > 0: Panel {
+        height: summary.min-height;
+        summary := HorizontalLayout {
+            padding: 18px; spacing: 18px;
+            OverviewCount { label: "已添加"; count: root.servers.length; }
+            Rectangle { width: 1px; background: Theme.line; }
+            OverviewCount { label: "在线"; count: root.online-count; tone: root.online-count > 0 ? Theme.success : Theme.text; }
+            Rectangle { width: 1px; background: Theme.line; }
+            OverviewCount { label: "未在线"; count: root.servers.length - root.online-count; }
+        }
+    }
+
+    if root.loaded && root.servers.length > 0: VerticalLayout {
+        spacing: 8px;
+        Title { text: "服务器"; font-size: 15px; }
+        Panel {
+            height: rows.min-height;
+            rows := VerticalLayout {
+                padding: 6px; spacing: 0px;
+                for server[index] in root.servers: VerticalLayout {
+                    spacing: 0px;
+                    if index > 0: HorizontalLayout {
+                        padding-left: 9px; padding-right: 9px;
+                        Rectangle { height: 1px; background: Theme.line; }
+                    }
+                    NavItem {
+                        height: 52px;
+                        text: server.name;
+                        subtitle: server.address;
+                        glyph: @image-url("assets/icons/Globe.svg");
+                        trailing-status: server.status-label;
+                        dot-color: server.needs-attention ? Theme.warning : server.online ? Theme.success : server.running ? Theme.warning : Theme.muted;
+                        enabled: !root.busy;
+                        clicked => { root.open-server(server.id); }
+                    }
+                }
+            }
+        }
+    }
+}
