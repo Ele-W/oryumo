@@ -1,0 +1,119 @@
+import { LineEdit, Palette } from "std-widgets.slint";
+import { CaptionActions, Icon } from "../components.slint";
+import { Skin, Label, Note, Hit, Action, Segment } from "desktop-controls.slint";
+
+// 标题栏左侧延续设备导航的底色，右侧将偏好设置放在项目主页按钮之后。
+export component WorkspaceCaption inherits HorizontalLayout {
+    in property <length> sidebar-width; in property <string> available-version; in property <bool> maximized;
+    callback action(string); callback minimize(); callback maximize(); callback close();
+    spacing: 0px;
+    Rectangle { width: root.sidebar-width; background: Skin.sidebar;
+        HorizontalLayout { padding-left: 15px; spacing: 9px;
+            Rectangle { width: 28px; Image { y: (parent.height - self.height)/2; width: 28px; height: 28px; source: @image-url("../../../../packages/branding/assets/oryumo-mark.png"); } }
+            Label { text: "Oryumo Connect"; font-size: 17px; font-weight: 650; horizontal-stretch: 1; }
+        }
+    }
+    Rectangle { width: 1px; background: Skin.line; }
+    Rectangle { background: Skin.surface; horizontal-stretch: 1; }
+    CaptionActions { dark: Skin.dark; available-version: root.available-version; maximized: root.maximized;
+        update => { root.action("update"); } repository => { root.action("repository"); } settings => { root.action("settings"); }
+        minimize => { root.minimize(); } maximize => { root.maximize(); } close => { root.close(); }
+    }
+}
+
+// 品牌区沿用原型的双行字标与图标间距，和下方导航共用左边界。
+export component SidebarHeader inherits Rectangle {
+    height: 83px;
+    HorizontalLayout { x: 13px; y: 19px; height: 45px; width: parent.width - 26px; spacing: 10px; alignment: start;
+        Rectangle { width: 36px; height: 36px; border-radius: 10px; background: Skin.surface; border-width: 1px; border-color: Skin.line;
+            Image { x: 6px; y: 6px; width: 24px; height: 24px; source: @image-url("../../../../packages/branding/assets/oryumo-mark.png"); image-fit: contain; }
+        }
+        VerticalLayout { alignment: start;
+            Label { text: "Oryumo"; font-size: 19px; font-weight: 750; }
+            Note { text: "Connect"; font-size: 11px; }
+        }
+    }
+}
+
+// 侧栏是切换连接、收藏及所属设备的唯一导航，数字使用当前身份的真实范围。
+export component ScopeNavigation inherits VerticalLayout {
+    in property <int> selected-index; in property <int> total; in property <int> favorites;
+    callback select(int); spacing: 4px;
+    Note { text: "工作区"; height: 22px; font-weight: 650; }
+    for item[i] in ["连接", "收藏"]: Hit {
+        height: 37px; name: item; private property <bool> chosen: root.selected-index == i;
+        border-radius: 9px; border-width: self.focused ? 1px : 0px; border-color: Skin.accent;
+        background: chosen ? Skin.selection : self.hover ? Skin.hover : transparent;
+        accessible-description: self.chosen ? "当前侧栏项目" : "切换连接范围";
+        invoke => { root.select(i); }
+        HorizontalLayout { padding-left: 10px; padding-right: 10px; spacing: 9px;
+            if i == 0: Icon { glyph: @image-url("../assets/icons/Network.svg"); width: 18px; icon-size: 17px; tone: Skin.accent; }
+            if i == 1: Label { text: "☆"; width: 18px; font-size: 20px; color: Skin.accent; horizontal-alignment: center; }
+            Label { text: item; font-weight: 600; horizontal-stretch: 1; }
+            Note { text: i == 0 ? root.total : root.favorites; }
+        }
+    }
+}
+
+// 工具栏承载当前设备范围、隧道搜索和新建操作，原型与正式客户端共用。
+export component WorkspaceToolbar inherits Rectangle {
+    in property <string> heading; in-out property <string> query;
+    in property <bool> show-refresh; in property <bool> refreshing;
+    in property <bool> can-rename; in property <bool> editable;
+    // 设备范围内可查看和更改整台访问策略。
+    in property <bool> can-private; in property <bool> device-private;
+    callback action(string); callback search(string);
+    height: 67px; background: Skin.surface;
+    HorizontalLayout { padding-left: 23px; padding-right: 19px; spacing: 10px;
+        Label { text: root.heading; font-size: 21px; font-weight: 600; horizontal-stretch: 1; }
+        if root.can-private: Rectangle { width: 82px; Action { width:parent.width; y: (parent.height - self.height) / 2; name:root.device-private ? "整台私密" : "逐条设置"; invoke=>{root.action("device-privacy");} } }
+        if root.can-rename: Rectangle { width: 68px; Action { width: parent.width; y: (parent.height - self.height)/2; name: "重命名"; invoke => { root.action("rename"); } } }
+        Rectangle { min-width: 150px; preferred-width: 200px; max-width: 214px;
+            // 与相邻按钮同高、同圆角。标准输入框负责中文输入法、文本选区、清除和辅助功能。
+            Rectangle {
+                y: (parent.height - self.height)/2; width: parent.width; height: 34px;
+                border-radius: 9px; clip: true; background: Palette.control-background;
+                // 留白也可点击聚焦，输入区保持完整的文本选择和右键菜单。
+                TouchArea { enabled: root.editable; clicked => { search-input.focus(); } }
+                Rectangle {
+                    x: 8px; width: parent.width - 16px; height: parent.height; clip: true;
+                    // 内层仅裁去系统控件的直角描边，外层统一绘制圆角和键盘焦点。
+                    search-input := LineEdit {
+                        x: -4px; y: -4px; width: parent.width + 8px; height: parent.height + 8px;
+                        text <=> root.query; enabled: root.editable; font-size: 13px;
+                        placeholder-text: "搜索设备、隧道或地址"; accessible-label: "搜索设备、隧道名称或地址";
+                        edited => { root.search(self.text); }
+                    }
+                }
+                Rectangle {
+                    border-radius: parent.border-radius;
+                    border-width: search-input.has-focus ? 2px : 1px;
+                    border-color: search-input.has-focus ? Skin.accent : Skin.line;
+                }
+            }
+        }
+        // 列表和卡片共用这次快照读取；为图标保留文本以便发现和键盘操作。
+        if root.show-refresh: Rectangle { width: 80px;
+            Action { width: parent.width; y: (parent.height - self.height)/2;
+                name: root.refreshing ? "刷新中" : "刷新"; glyph: @image-url("../assets/icons/RotateCw.svg");
+                available: !Skin.modal && !root.refreshing; opacity: root.refreshing ? 0.65 : 1;
+                invoke => { root.action("refresh-list"); }
+            }
+        }
+        Rectangle { width: 100px; Action { width: parent.width; y: (parent.height - self.height)/2; name: "新建隧道"; primary: true; glyph: @image-url("../assets/icons/Plus.svg"); invoke => { root.action("new"); } } }
+    }
+}
+
+// 两种呈现方式只影响结果区，与状态筛选放在同一行，符合原型的阅读顺序。
+export component ViewSwitch inherits Rectangle {
+    in-out property <bool> card-view;
+    // 工具栏在弹层后禁用，设置面板中的同一组选项仍可用鼠标和键盘切换。
+    in property <bool> interactive: !Skin.modal;
+    width: views.preferred-width; background: Skin.hover; border-radius: 9px;
+    views := HorizontalLayout { padding: 3px; spacing: 2px;
+        for view[i] in ["列表", "卡片"]: Segment { name: view; chosen: root.card-view == (i == 1);
+            available: root.interactive;
+            accessible-description: self.chosen ? "当前视图" : "切换隧道视图"; invoke => { root.card-view = i == 1; }
+        }
+    }
+}

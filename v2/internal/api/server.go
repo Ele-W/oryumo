@@ -19,7 +19,6 @@ import (
 	"github.com/Ele-W/oryumo/v2/internal/auth"
 	"github.com/Ele-W/oryumo/v2/internal/desktopnet"
 	"github.com/Ele-W/oryumo/v2/internal/domain"
-	"golang.org/x/crypto/bcrypt"
 )
 
 // Config 明确外部访问来源和 Cookie 安全属性，不信任客户端转发头。
@@ -27,7 +26,11 @@ type Config struct {
 	Origin       string
 	SecureCookie bool
 	WebDir       string
-	// ClientProfile 由部署入口提供公开通道与证书，管理地址始终绑定当前可信来源。
+	// HTTPConsole 仅由显式配置的 HTTP 网页入口启用，允许网页账号管理。
+	HTTPConsole bool
+	// WebRedirect 只在独立桌面入口处理旧的网页书签，不参与 API 路由。
+	WebRedirect string
+	// ClientProfile 由部署入口提供公开通道和证书。独立 HTTP 网页导出主桌面地址。
 	ClientProfile *desktopnet.Profile
 }
 
@@ -59,10 +62,21 @@ func New(service *application.Service, cfg Config) (*Server, error) {
 	if u.Scheme == "https" && !cfg.SecureCookie {
 		return nil, errors.New("HTTPS 来源必须启用 Secure Cookie")
 	}
+	if cfg.HTTPConsole && u.Scheme != "http" {
+		return nil, errors.New("独立 HTTP 网页只能绑定 HTTP 来源")
+	}
+	if cfg.WebRedirect != "" {
+		dest, err := url.Parse(cfg.WebRedirect)
+		if err != nil || dest.Scheme != "http" || dest.Host == "" || dest.User != nil || dest.Path != "" || dest.RawQuery != "" || dest.Fragment != "" || cfg.WebDir != "" {
+			return nil, errors.New("网页跳转地址必须是配置的 HTTP 来源")
+		}
+	}
 	if cfg.ClientProfile != nil {
-		// 复制管理员参数，防止双管理入口共用指针时互相覆盖来源。
+		// 复制部署配置，使网页来源与桌面接入地址可以独立选择。
 		profile := *cfg.ClientProfile
-		profile.Server = cfg.Origin
+		if !cfg.HTTPConsole {
+			profile.Server = cfg.Origin
+		}
 		profile, err = desktopnet.Normalize(profile)
 		if err != nil {
 			return nil, err
@@ -72,7 +86,7 @@ func New(service *application.Service, cfg Config) (*Server, error) {
 		}
 		cfg.ClientProfile = &profile
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte("仅用于未知账户的等成本密码校验"), bcrypt.DefaultCost)
+	hash, err := auth.HashPassword("仅用于未知账户的等成本密码校验")
 	if err != nil {
 		return nil, err
 	}
@@ -84,20 +98,53 @@ func New(service *application.Service, cfg Config) (*Server, error) {
 	s.mux.HandleFunc("GET /api/v2/agent/tunnels", s.deviceKeyWorkbench)
 	s.mux.HandleFunc("GET /api/v2/session", s.protected(s.session))
 	s.mux.HandleFunc("POST /api/v2/auth/logout", s.protected(s.logout))
+	// 个人改密与平台操作复用会话和来源检查，平台接口额外验证管理员角色。
+	s.mux.HandleFunc("PUT /api/v2/account/password", s.protected(s.changePassword))
+	s.mux.HandleFunc("GET /api/v2/admin/users", s.adminOnly(s.accountList))
+	s.mux.HandleFunc("POST /api/v2/admin/users", s.adminOnly(s.createAccount))
+	s.mux.HandleFunc("PUT /api/v2/admin/users/{id}/password", s.adminOnly(s.resetPassword))
+	s.mux.HandleFunc("PUT /api/v2/admin/users/{id}/status", s.adminOnly(s.accountStatus))
 	s.mux.HandleFunc("GET /api/v2/devices", s.protected(s.devices))
 	s.mux.HandleFunc("GET /api/v2/devices/{id}/tunnels", s.protected(s.deviceWorkbench))
 	s.mux.HandleFunc("POST /api/v2/devices", s.protected(s.createDevice))
+	s.mux.HandleFunc("PATCH /api/v2/devices/{id}", s.protected(s.renameDevice))
 	s.mux.HandleFunc("POST /api/v2/devices/{id}/enrollment", s.protected(s.renewEnrollment))
+	s.mux.HandleFunc("PUT /api/v2/devices/{id}/connection", s.protected(s.deviceConnection))
+	s.mux.HandleFunc("DELETE /api/v2/devices/{id}", s.protected(s.deleteDevice))
 	s.mux.HandleFunc("POST /api/v2/devices/{id}/revoke", s.protected(s.revokeDevice))
+	// 个人收藏只接受账户会话，设备密钥无法代替账户操作。
+	// 访问策略与私密数据通道都要求账户会话，设备凭据无法访问。
+	s.mux.HandleFunc("GET /api/v2/logins", s.protected(s.logins))
+	// 计量查询只接受当前用户会话，账号参数始终由服务端认证结果确定。
+	s.mux.HandleFunc("GET /api/v2/traffic", s.protected(func(w http.ResponseWriter, r *http.Request, u domain.User) {
+		report, err := s.service.Store.Traffic(r.Context(), u.ID)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		s.json(w, 200, report)
+	}))
+	s.mux.HandleFunc("DELETE /api/v2/logins/{id}", s.protected(s.revokeLogin))
+	s.mux.HandleFunc("PUT /api/v2/devices/{id}/privacy", s.protected(s.privacy))
+	s.mux.HandleFunc("PUT /api/v2/tunnels/{id}/privacy", s.protected(s.privacy))
+	s.mux.HandleFunc("POST /api/v2/tunnels/{id}/access", s.protected(s.privateAccess))
+	s.mux.HandleFunc("GET /api/v2/favorites", s.protected(s.favorites))
+	s.mux.HandleFunc("PATCH /api/v2/tunnels/{id}/favorite", s.protected(s.favorite))
 	s.mux.HandleFunc("GET /api/v2/tunnels", s.protected(s.tunnels))
 	s.mux.HandleFunc("POST /api/v2/tunnels", s.protected(s.createTunnel))
 	s.mux.HandleFunc("GET /api/v2/tunnels/{id}", s.protected(s.tunnel))
 	s.mux.HandleFunc("PATCH /api/v2/tunnels/{id}", s.protected(s.updateTunnel))
+	s.mux.HandleFunc("DELETE /api/v2/tunnels/{id}", s.protected(s.deleteTunnel))
 	s.mux.HandleFunc("GET /api/v2/tunnels/{id}/revisions", s.protected(s.revisions))
 	s.mux.HandleFunc("GET /api/v2/activity", s.protected(s.events))
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { s.fail(w, domain.ErrNotFound) })
 	if cfg.WebDir != "" {
 		s.mux.Handle("/", http.FileServer(http.Dir(cfg.WebDir)))
+	} else if cfg.WebRedirect != "" {
+		// 仅跳转固定的网页入口，不转发查询参数、登录请求或设备上传内容。
+		redirect := http.RedirectHandler(cfg.WebRedirect+"/", http.StatusFound)
+		s.mux.Handle("GET /{$}", redirect)
+		s.mux.Handle("GET /index.html", redirect)
 	}
 	return s, nil
 }
@@ -150,10 +197,16 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		s.writeError(w, 404, "not_found", domain.ErrNotFound.Error())
 	case errors.Is(err, domain.ErrInvalid):
 		s.writeError(w, 400, "invalid_input", err.Error())
+	case errors.Is(err, domain.ErrDraftRetired):
+		s.writeError(w, 410, "draft_retired", err.Error())
+	case errors.Is(err, domain.ErrPortPoolFull):
+		s.writeError(w, 409, "port_pool_full", err.Error())
 	case errors.Is(err, domain.ErrConflict):
 		s.writeError(w, 409, "conflict", domain.ErrConflict.Error())
 	case errors.Is(err, domain.ErrUnauthorized):
 		s.writeError(w, 401, "unauthorized", domain.ErrUnauthorized.Error())
+	case errors.Is(err, domain.ErrDevicePaused):
+		s.writeError(w, http.StatusForbidden, "device_paused", domain.ErrDevicePaused.Error())
 	case errors.Is(err, domain.ErrQuota):
 		s.writeError(w, 409, "quota_exceeded", domain.ErrQuota.Error())
 	default:
@@ -185,7 +238,7 @@ func (s *Server) decode(w http.ResponseWriter, r *http.Request, value any) bool 
 // protected 从 Cookie 推导当前账户；写操作额外验证与当前会话绑定的 CSRF 摘要。
 func (s *Server) protected(next func(http.ResponseWriter, *http.Request, domain.User)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cookie, err := r.Cookie("oryumo_v2_session")
+		cookie, err := r.Cookie(s.cookieName(r, "oryumo_v2_session"))
 		if err != nil {
 			s.fail(w, domain.ErrUnauthorized)
 			return
@@ -238,12 +291,21 @@ func (s *Server) limited(r *http.Request) bool {
 	return v.count > 10
 }
 
-// cookie 使用 HttpOnly 会话 Cookie 和可读 CSRF Cookie；两者都绑定同源、同路径。
-func (s *Server) cookie(w http.ResponseWriter, name, value string, httpOnly bool, age int) {
-	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", HttpOnly: httpOnly, Secure: s.config.SecureCookie, SameSite: http.SameSiteStrictMode, MaxAge: age})
+// cookieName 为指定 HTTP 网页分配独立名称，避免同主机旧版 Secure Cookie 阻止浏览器保存登录。
+// 桌面端和既有接口调用方沿用原命名。此标记只选择 Cookie 名称，不提供任何授权。
+func (s *Server) cookieName(r *http.Request, name string) string {
+	if s.config.HTTPConsole && r.Header.Get("X-Oryumo-Web") == "1" {
+		return name + "_http"
+	}
+	return name
 }
 
-// login 固定执行 bcrypt 比较，未知账户和错误口令返回同一响应。
+// cookie 使用 HttpOnly 会话 Cookie 和可读 CSRF Cookie；两者都绑定同源、同路径。
+func (s *Server) cookie(w http.ResponseWriter, r *http.Request, name, value string, httpOnly bool, age int) {
+	http.SetCookie(w, &http.Cookie{Name: s.cookieName(r, name), Value: value, Path: "/", HttpOnly: httpOnly, Secure: s.config.SecureCookie, SameSite: http.SameSiteStrictMode, MaxAge: age})
+}
+
+// login 按存储格式验证密码，未知账户和错误口令返回同一响应。
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if s.limited(r) {
 		w.Header().Set("Retry-After", "60")
@@ -253,17 +315,35 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
+		// 旧客户端未传该字段时继续使用原有 12 小时会话。
+		Remember *bool `json:"remember"`
 	}
 	if !s.decode(w, r, &in) {
 		return
+	}
+	// 登录电脑名称仅用于辨认会话，实际访问仍需会话与 CSRF 认证。
+	clientName, decodeErr := url.QueryUnescape(r.Header.Get("X-Oryumo-Desktop"))
+	// 名称可用于会话列表；只有经过可信连接签发的桌面会话才能打开私密入口。
+	displayName := clientName
+	if decodeErr != nil || len(clientName) > 120 || strings.ContainsAny(clientName, "\r\n\x00") {
+		s.fail(w, domain.ErrInvalid)
+		return
+	}
+	if !s.secureVisitorOrigin(r) {
+		clientName = ""
 	}
 	u, hash, lookupErr := s.service.Store.PasswordRecord(r.Context(), in.Username)
 	if lookupErr != nil {
 		hash = s.dummyHash
 	}
-	compareErr := bcrypt.CompareHashAndPassword(hash, []byte(in.Password))
-	if lookupErr != nil || compareErr != nil {
+	matches := auth.PasswordMatches(hash, in.Password)
+	if lookupErr != nil || !matches {
 		s.writeError(w, 401, "invalid_credentials", "用户名或密码不正确")
+		return
+	}
+	// 管理员账号只在部署选定的管理入口建立会话。
+	if u.Role == "admin" && !s.allowAccountTransport(r) {
+		s.writeError(w, 403, "tls_required", "请通过 HTTPS 控制台登录")
 		return
 	}
 	token, err := auth.Secret()
@@ -277,37 +357,48 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 登录时替换本浏览器旧会话，切换账户后旧 Cookie 不继续有效。
-	if old, err := r.Cookie("oryumo_v2_session"); err == nil {
+	if old, err := r.Cookie(s.cookieName(r, "oryumo_v2_session")); err == nil {
 		if previous, _, err := s.service.Store.Session(r.Context(), old.Value); err == nil {
-			if err = s.service.Store.Logout(r.Context(), previous.ID, old.Value); err != nil {
+			if err = s.service.EndLogin(r.Context(), previous.ID, old.Value); err != nil {
 				s.fail(w, err)
 				return
 			}
 		}
 	}
-	if err = s.service.Store.CreateSession(r.Context(), u.ID, token, csrf, time.Now().Add(12*time.Hour).Unix()); err != nil {
+	// 网页默认仅保留本次浏览器会话。主动勾选后，Cookie 和服务端记录使用同一固定期限。
+	// 新开与重置的账号同样可以记住登录，刷新不会延长期限。
+	lifetime := 12 * time.Hour
+	cookieAge := int(lifetime.Seconds())
+	if in.Remember != nil && (r.Header.Get("X-Oryumo-Desktop") == "" || s.allowAccountTransport(r)) {
+		cookieAge = 0
+		if *in.Remember {
+			lifetime = 30 * 24 * time.Hour
+			cookieAge = int(lifetime.Seconds())
+		}
+	}
+	if err = s.service.Store.CreateSession(r.Context(), u.ID, token, csrf, time.Now().Add(lifetime).Unix(), clientName, hash, displayName); err != nil {
 		s.fail(w, err)
 		return
 	}
-	s.cookie(w, "oryumo_v2_session", token, true, 43200)
-	s.cookie(w, "oryumo_v2_csrf", csrf, false, 43200)
+	s.cookie(w, r, "oryumo_v2_session", token, true, cookieAge)
+	s.cookie(w, r, "oryumo_v2_csrf", csrf, false, cookieAge)
 	s.json(w, 200, map[string]any{"user": u})
 }
 
 // session 返回真实配额、入口策略和能力标记，前端无需推测引擎是否已连接。
 func (s *Server) session(w http.ResponseWriter, r *http.Request, u domain.User) {
-	s.json(w, 200, map[string]any{"user": u, "policy": s.service.Policy, "capabilities": map[string]bool{"engine": s.service.Engine != nil, "device_registration": true}})
+	s.json(w, 200, map[string]any{"user": u, "policy": s.service.Policy, "capabilities": map[string]bool{"traffic": true, "desktop_remember": s.allowAccountTransport(r), "login_devices": true, "engine": s.service.Engine != nil, "device_registration": true, "device_rename": true, "tunnel_delete": true, "account_favorites": true, "auto_tcp_port": true, "local_drafts": true, "private_access": s.service.Engine != nil}})
 }
 
 // logout 只撤销网页登录；设备登记保持独立。
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, u domain.User) {
-	c, _ := r.Cookie("oryumo_v2_session")
-	if err := s.service.Store.Logout(r.Context(), u.ID, c.Value); err != nil {
+	c, _ := r.Cookie(s.cookieName(r, "oryumo_v2_session"))
+	if err := s.service.EndLogin(r.Context(), u.ID, c.Value); err != nil {
 		s.fail(w, err)
 		return
 	}
-	s.cookie(w, "oryumo_v2_session", "", true, -1)
-	s.cookie(w, "oryumo_v2_csrf", "", false, -1)
+	s.cookie(w, r, "oryumo_v2_session", "", true, -1)
+	s.cookie(w, r, "oryumo_v2_csrf", "", false, -1)
 	w.WriteHeader(204)
 }
 

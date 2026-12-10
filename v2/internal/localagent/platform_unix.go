@@ -18,6 +18,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// lockLoginFile 使用内核文件锁，避免异常退出留下永久锁文件。
+func lockLoginFile(file *os.File) error { return unix.Flock(int(file.Fd()), unix.LOCK_EX) }
+
 func privateDirectory(path string) error {
 	info, err := os.Lstat(path)
 	if err != nil {

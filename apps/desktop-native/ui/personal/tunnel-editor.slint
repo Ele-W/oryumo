@@ -1,0 +1,84 @@
+import { ScrollView, Switch } from "std-widgets.slint";
+import { ChoiceField } from "choice-field.slint";
+import { EditorInput, EditorField } from "editor-controls.slint";
+import { Skin, Label, Note, Action, StateMark } from "desktop-controls.slint";
+
+// 详情主体独立滚动，输入值与原编辑表单双向绑定，保存仍由原控制器统一提交。
+export component TunnelEditor inherits ScrollView {
+    in property <bool> editable;
+    in property <bool> busy;
+    in property <bool> draft;
+    in property <bool> locked;
+    in property <bool> favorite;
+    in property <bool> can-delete;
+    in property <bool> can-private;
+    in property <bool> guest;
+    in property <bool> forced;
+    in property <string> status;
+    in property <string> address;
+    in property <string> report;
+    in property <string> error;
+    in-out property <string> field-name;
+    in-out property <string> target;
+    in-out property <string> port;
+    in-out property <int> kind;
+    in-out property <int> visibility;
+    in-out property <bool> tunnel-enabled;
+    callback action(string);
+    private property <bool> more;
+    horizontal-scrollbar-policy: always-off;
+    min-width: 0px; min-height: 0px; vertical-stretch: 1;
+
+    VerticalLayout { alignment: start; spacing: 20px; padding: 2px; padding-right: 10px;
+        // 访问入口属于连接结果，使用柔和底色与可编辑配置区分，仍可选取复制。
+        Rectangle { height: connection.preferred-height; background: Skin.panel; border-radius: 12px; border-width: 1px; border-color: Skin.line;
+            connection := VerticalLayout { padding: 14px; spacing: 10px;
+                HorizontalLayout { height: 20px;
+                    Label { text: "访问入口"; font-weight: 600; horizontal-stretch: 1; }
+                    StateMark { value: root.status; tone: root.status == "运行中" ? Skin.success : Skin.muted; }
+                }
+                EditorInput { text: root.address; input-label: "隧道访问入口"; read-only: true; }
+            }
+        }
+        VerticalLayout { spacing: 15px;
+            EditorField { title: "隧道名称";
+                EditorInput { text <=> root.field-name; input-label: "隧道名称"; placeholder: "给这个连接起个名字"; read-only: !root.editable; enabled: !root.busy; }
+            }
+            EditorField { title: "设备侧目标地址"; hint: "设备实际监听的 IP 和端口，例如 127.0.0.1:3389。";
+                EditorInput { text <=> root.target; input-label: "目标地址"; placeholder: "IP 或主机名:端口"; read-only: !root.editable; enabled: !root.busy; }
+            }
+            // 启用状态只是当前表单草稿，点击底部保存后才会提交到服务端。
+            HorizontalLayout { spacing: 12px; height: 50px;
+                VerticalLayout { alignment: center; spacing: 3px; horizontal-stretch: 1;
+                    Label { text: "启用隧道"; font-weight: 600; }
+                    Note { text: "保存后生效"; }
+                }
+                Switch { checked <=> root.tunnel-enabled; enabled: root.editable && !root.busy; accessible-label: "启用隧道"; }
+            }
+            if root.draft && (root.can-private || root.guest): EditorField { title: "访问方式";
+                if root.forced: Note { text: "整台设备仅本人访问"; }
+                if !root.forced: ChoiceField { height: 40px; model: ["仅本人访问", "公开"]; current-index <=> root.visibility; enabled: root.editable && !root.busy; accessible-label: "访问方式"; }
+            }
+            if root.draft && !root.forced && (!(root.can-private || root.guest) || root.visibility == 1): EditorField { title: root.kind == 1 ? "子域名" : "公开端口";
+                EditorInput { text <=> root.port; input-label: root.kind == 1 ? "子域名" : "公开端口"; read-only: !root.editable; enabled: !root.busy; }
+            }
+            if root.draft: Text { text: root.locked ? "正在发布，收到回执后可继续编辑。" : "此配置保存在本机，接入设备后自动发布。"; wrap: word-wrap; color: Skin.muted; font-size: 11px; }
+        }
+        Rectangle { height: 1px; background: Skin.line; }
+        // 常用操作与编辑区域分组，低频诊断信息和危险操作默认收起。
+        HorizontalLayout { spacing: 8px;
+            Action { name: "快速打开"; height: 36px; horizontal-stretch: 1; available: !root.busy && !root.draft && root.status == "运行中"; opacity: self.available ? 1 : 0.45; invoke => { root.action("open"); } }
+            if !root.draft: Action { name: root.favorite ? "取消收藏" : "收藏"; height: 36px; available: !root.busy; invoke => { root.action("favorite"); } }
+            Action { name: root.more ? "收起" : "更多"; height: 36px; available: !root.busy; invoke => { root.more = !root.more; } }
+        }
+        if root.more: VerticalLayout { spacing: 12px;
+            if !root.report.is-empty: Text { text: root.report; wrap: word-wrap; color: Skin.muted; font-size: 12px; }
+            HorizontalLayout { spacing: 8px;
+                Action { name: root.guest ? "连接诊断" : "设备回执"; available: !root.busy; invoke => { root.action("diagnose"); } }
+                if root.can-private && !root.draft: Action { name: root.address == "仅本人访问" ? "设为公开" : "设为仅本人"; available: !root.busy; invoke => { root.action("privacy"); } }
+            }
+            if (root.can-delete || root.draft) && !root.locked: Action { name: "删除此隧道"; destructive: true; quiet: true; available: !root.busy; invoke => { root.action("delete"); } }
+        }
+        if !root.error.is-empty: Text { text: root.error; wrap: word-wrap; color: Skin.danger; font-size: 12px; }
+    }
+}

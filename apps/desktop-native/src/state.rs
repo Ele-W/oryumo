@@ -18,8 +18,6 @@ pub struct Boot {
     pub version: String,
     pub update: UpdateStatus,
     #[serde(default)]
-    pub legacy_binding: bool,
-    #[serde(default)]
     pub profile_saved: bool,
 }
 
@@ -39,8 +37,8 @@ pub struct UpdateStatus {
     pub failed: bool,
 }
 #[derive(Deserialize)]
-struct Release {
-    version: String,
+pub(crate) struct Release {
+    pub(crate) version: String,
 }
 
 /// 每个服务器的状态与日志来自各自的独立 Agent，不包含长期设备令牌。
@@ -77,6 +75,9 @@ pub struct Server {
 /// 隧道配置和实际应用回执分别展示，保存成功不会直接显示为运行中。
 #[derive(Clone, Deserialize)]
 pub struct Tunnel {
+    /// 私密资源的连接入口由当前登录的后台创建。
+    #[serde(default)]
+    pub private: bool,
     pub id: String,
     pub device_id: String,
     pub name: String,
@@ -130,20 +131,7 @@ struct DeviceWorkspace {
     connected: bool,
 }
 
-/// 外观和自启是全局偏好，不因切换服务器而改变。
-#[derive(Clone, Deserialize, Serialize)]
-pub struct Appearance {
-    pub mode: String,
-    pub accent: String,
-}
-impl Default for Appearance {
-    fn default() -> Self {
-        Self {
-            mode: "system".into(),
-            accent: String::new(),
-        }
-    }
-}
+/// 自启设置属于当前系统用户，切换连接不会修改其值。
 #[derive(Clone, Deserialize)]
 pub struct Startup {
     pub enabled: bool,
@@ -166,7 +154,6 @@ impl Default for Startup {
 /// 诊断模型只接收可显示和复制的脱敏结果，耗时代表检查用时。
 #[derive(Clone, Deserialize)]
 pub struct Diagnostic {
-    pub id: String,
     pub title: String,
     pub status: String,
     pub message: String,
@@ -191,48 +178,23 @@ pub struct Workspace {
     pub tunnels: Vec<Tunnel>,
     pub checked_at: i64,
     pub workspace_error: String,
-    pub appearance: Appearance,
-    pub startup: Startup,
-    pub system_dark: bool,
     pub report: Option<Report>,
-    pub available_version: String,
-    pub legacy_binding: bool,
 }
 
 /// 联网和落盘动作在工作线程串行执行，界面线程不接触设备凭据文件。
 pub enum Action {
     Boot,
-    Refresh,
+    // 日志轮询只读取本机连接，避免每次切换或轮询都向所有远端请求工作台。
+    RefreshLogs,
     Select(String),
     Save(Profile),
     // 导入仅传递原生选择动作，文件内容和登记码不进入窗口状态。
     Import,
-    Connect {
-        profile: Profile,
-        key: String,
-    },
+    Connect { profile: Profile, key: String },
     Server(String),
     Remove,
-    ResetLegacy,
     StopAll,
-    Diagnose {
-        tunnel_id: String,
-        profile: Profile,
-    },
-    Open {
-        tunnel_id: String,
-        kind: String,
-        user: String,
-    },
-    Appearance(Appearance),
-    Startup {
-        enabled: bool,
-        mode: String,
-    },
-    CheckUpdate,
-    // 只打开项目主页，窗口不接受任意外部地址。
-    OpenRepository,
-    InstallUpdate,
+    Diagnose { tunnel_id: String, profile: Profile },
 }
 #[derive(Default)]
 pub struct Changes {
@@ -241,10 +203,7 @@ pub struct Changes {
     pub failed: bool,
     pub clear_key: bool,
     pub quit: bool,
-    pub booted: bool,
     pub profile_saved: bool,
-    pub appearance_saved: bool,
-    pub startup_saved: bool,
 }
 
 impl Workspace {
@@ -257,28 +216,20 @@ impl Workspace {
                 self.profile = boot.initial_profile();
                 self.hostname = boot.hostname;
                 self.version = boot.version;
-                self.legacy_binding = boot.legacy_binding;
-                self.appearance = bridge.call(json!({"operation":"appearance"}))?;
-                self.startup = bridge.call(json!({"operation":"startup"}))?;
-                self.system_dark = bridge.call(json!({"operation":"system_dark"}))?;
-                self.refresh(bridge)?;
-                // 首屏就绪不等待远端隧道请求，避免弱网拖住更新器的窗口启动确认。
+                // 先读取本地配置，再读取首条连接的设备隧道；只有该设备可用于目标诊断。
+                self.read_connections(bridge)?;
                 if let Some(server) = self.servers.first() {
                     self.selected = server.id.clone();
                     self.profile = server.profile.clone();
-                    self.local = server.status.clone();
+                    self.refresh(bridge)?;
                 }
                 changes.notice = boot.update.message;
                 if boot.update.failed && changes.notice.is_empty() {
                     changes.notice = "上次更新未完成，请检查更新记录".into();
                 }
-                changes.booted = true;
             }
-            Action::Refresh => {
-                self.refresh(bridge)?;
-                // 更新查询在 Agent 的独立任务中完成；轮询只同步最近查证的版本。
-                let release: Option<Release> = bridge.call(json!({"operation":"poll_update"}))?;
-                self.available_version = release.map(|release| release.version).unwrap_or_default();
+            Action::RefreshLogs => {
+                self.read_connections(bridge)?;
             }
             Action::Select(id) => {
                 self.selected = id;
@@ -310,6 +261,7 @@ impl Workspace {
                 )?;
                 self.selected = saved.id;
                 self.profile = saved.profile;
+                self.report = None;
                 self.refresh(bridge)?;
                 changes.profile_saved = true;
                 changes.notice = "服务器设置已保存".into();
@@ -351,16 +303,23 @@ impl Workspace {
                 }
             }
             Action::Server(operation) => {
-                let server: Server = bridge.call(json!({"operation":"server_action","server_id":self.selected,"argument":operation}))?;
-                self.refresh(bridge)?;
-                if !server.error.is_empty() {
-                    return Err(Failure::Message(server.error));
+                if self.selected == "@local" {
+                    let _: Local = bridge
+                        .call(json!({"operation":"root_connection_action","argument":operation}))?;
+                } else {
+                    let server: Server = bridge.call(json!({"operation":"server_action","server_id":self.selected,"argument":operation}))?;
+                    if !server.error.is_empty() {
+                        return Err(Failure::Message(server.error));
+                    }
                 }
+                self.refresh(bridge)?;
             }
             Action::Remove => {
-                bridge.call::<()>(
-                    json!({"operation":"remove_server","server_id":self.selected,"confirm":true}),
-                )?;
+                if self.selected == "@local" {
+                    bridge.call::<()>(json!({"operation":"reset","confirm":true}))?;
+                } else {
+                    bridge.call::<()>(json!({"operation":"remove_server","server_id":self.selected,"confirm":true}))?;
+                }
                 self.selected.clear();
                 self.report = None;
                 self.refresh(bridge)?;
@@ -380,61 +339,27 @@ impl Workspace {
                 bridge.call::<()>(json!({"operation":"stop_all","confirm":true}))?;
                 changes.quit = true;
             }
-            Action::ResetLegacy => {
-                bridge.call::<()>(json!({"operation":"reset","confirm":true}))?;
-                self.legacy_binding = false;
-                changes.notice = "旧版根目录绑定已重置，各服务器配置保持不变".into();
-            }
             Action::Diagnose { tunnel_id, profile } => {
-                self.report = Some(bridge.call(json!({"operation":"diagnose","server_id":self.selected,"argument":tunnel_id,"profile":profile}))?);
+                self.report = None;
+                self.report = Some(bridge.call(json!({"operation":"diagnose","server_id":self.bridge_id(),"argument":tunnel_id,"profile":profile}))?);
                 changes.notice = "诊断已完成，检查结果可复制".into();
-            }
-            Action::Open {
-                tunnel_id,
-                kind,
-                user,
-            } => {
-                bridge.call::<()>(json!({"operation":"open_tunnel","server_id":self.selected,"argument":tunnel_id,"kind":kind,"ssh_user":user}))?;
-                changes.notice = "已请求打开连接工具，请在目标应用中完成访问".into();
-            }
-            Action::Appearance(value) => {
-                self.appearance =
-                    bridge.call(json!({"operation":"save_appearance","appearance":value}))?;
-                changes.appearance_saved = true;
-                changes.notice = "外观设置已保存".into();
-            }
-            Action::Startup { enabled, mode } => {
-                self.startup = bridge
-                    .call(json!({"operation":"save_startup","enabled":enabled,"mode":mode}))?;
-                changes.startup_saved = true;
-                changes.notice = "自启设置已保存，下次登录系统时生效".into();
-            }
-            Action::OpenRepository => {
-                bridge.call::<()>(json!({"operation":"open_repository"}))?;
-            }
-            Action::CheckUpdate => {
-                let release: Option<Release> = bridge.call(json!({"operation":"check_update"}))?;
-                self.available_version = release.map(|value| value.version).unwrap_or_default();
-                changes.notice = if self.available_version.is_empty() {
-                    "当前版本已是最新"
-                } else {
-                    "发现新版本，安装时后台连接会短暂中断"
-                }
-                .into();
-            }
-            Action::InstallUpdate => {
-                bridge.call::<()>(
-                    json!({"operation":"install_update","argument":self.available_version}),
-                )?;
-                changes.quit = true;
             }
         }
         Ok(changes)
     }
 
-    /// 只查询选中设备的隧道，旧列表读取失败时显式标注，避免把故障当作空列表。
-    fn refresh(&mut self, bridge: &mut Bridge) -> Result<(), Failure> {
-        self.servers = bridge.call(json!({"operation":"servers"}))?;
+    /// 显式区分根目录绑定和新增表单；只有向现有后台发请求时才将根绑定映射为空标识。
+    fn bridge_id(&self) -> &str {
+        if self.selected == "@local" {
+            ""
+        } else {
+            &self.selected
+        }
+    }
+
+    /// 本机状态自带最近日志，服务器列表为空时也返回可展示的空状态。
+    fn read_connections(&mut self, bridge: &mut Bridge) -> Result<(), Failure> {
+        self.servers = bridge.call(json!({"operation":"maintenance_connections"}))?;
         self.local = Local::default();
         if let Some(server) = self.servers.iter().find(|value| value.id == self.selected) {
             self.profile = server.profile.clone();
@@ -442,9 +367,22 @@ impl Workspace {
             if !server.error.is_empty() {
                 self.local.error = server.error.clone();
             }
+        } else if !self.selected.is_empty() {
+            self.selected.clear();
+            self.profile = Profile::default();
+            self.report = None;
+            self.tunnels.clear();
+        }
+        Ok(())
+    }
+
+    /// 只查询选中设备的隧道，旧列表读取失败时显式标注，避免把故障当作空列表。
+    fn refresh(&mut self, bridge: &mut Bridge) -> Result<(), Failure> {
+        self.read_connections(bridge)?;
+        if !self.selected.is_empty() {
             if self.local.bound && !self.local.different_account {
                 match bridge.call::<DeviceWorkspace>(
-                    json!({"operation":"workspace","server_id":self.selected}),
+                    json!({"operation":"workspace","server_id":self.bridge_id()}),
                 ) {
                     Ok(value) => {
                         if value.device_id != self.local.device_id
@@ -473,9 +411,6 @@ impl Workspace {
             self.tunnels.clear();
             self.checked_at = 0;
             self.workspace_error.clear();
-        }
-        if self.appearance.mode == "system" {
-            self.system_dark = bridge.call(json!({"operation":"system_dark"}))?;
         }
         Ok(())
     }

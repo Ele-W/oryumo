@@ -142,10 +142,30 @@ func dispatchBridge(app *App, updater *updateSession, req bridgeRequest) (any, e
 		return nil, updater.install(app, req.Argument)
 	case "login":
 		return app.Login(req.Profile, req.Username, req.Password)
+	case "personal_login":
+		return app.personalLogin(req.Profile.Server, req.Username, req.Password, req.Enabled)
+	case "personal_restore":
+		return app.restorePersonal()
 	case "request":
 		return app.Request(req.Method, req.Path, string(req.Body))
 	case "workspace":
 		return app.GetTunnelWorkspace(req.ServerID)
+	case "local_sources":
+		return app.localSources()
+	// 通用 TCP 的本机入口仅返回给启动本次登录的原生窗口。
+	case "private_endpoint":
+		return app.privateEndpoint(req.Argument, false)
+	case "open_account_tunnel":
+		return nil, app.openAccountTunnel(req.Argument, req.Kind, req.SSHUser)
+	// 访客写入保存在本机，只有登录同源账户并核对设备后才发布。
+	case "drafts":
+		return app.workspaceDrafts(req.Enabled, req.Confirm)
+	case "save_draft":
+		return nil, app.saveDraft(req)
+	case "favorite_seeds":
+		return app.favoriteSeeds()
+	case "favorites":
+		return app.personalFavorites(req.Argument, req.Enabled)
 	case "diagnose":
 		if req.Profile.Server != "" {
 			return app.RunDiagnosticsDraft(req.ServerID, req.Argument, req.Profile)
@@ -155,6 +175,14 @@ func dispatchBridge(app *App, updater *updateSession, req bridgeRequest) (any, e
 		return nil, app.OpenTunnelAs(req.ServerID, req.Argument, req.Kind, req.SSHUser)
 	case "servers":
 		return app.ListServers()
+	case "maintenance_connections":
+		return app.maintenanceConnections()
+	case "root_connection_action":
+		// 根目录的新式设备绑定与导入配置使用同一种密钥权限；移除仍需单独确认。
+		if req.Argument != "start" && req.Argument != "pause" {
+			return nil, errors.New("本机连接操作无效")
+		}
+		return app.DeviceAction(req.Argument, false)
 	case "import_config":
 		// 空路径由原生选择器获取，取消返回空值；测试可传入隔离的配置文件路径。
 		filename := req.Argument
@@ -165,7 +193,12 @@ func dispatchBridge(app *App, updater *updateSession, req bridgeRequest) (any, e
 				return nil, err
 			}
 		}
-		return app.ImportClientConfig(filename)
+		record, err := app.ImportClientConfig(filename)
+		if err == nil {
+			err = app.attachLocalDrafts(record.ID)
+		}
+		// 配置已经接入时保留记录，草稿归属失败可由用户继续查看本机状态。
+		return record, err
 	case "create_server":
 		// 新客户端将新建项直接写进服务器列表，旧客户端仍可保存自己的默认连接参数。
 		return app.CreateServer(req.Name, req.Profile)
@@ -201,6 +234,8 @@ func dispatchBridge(app *App, updater *updateSession, req bridgeRequest) (any, e
 		return app.Local(req.Argument)
 	case "bind":
 		return app.BindDevice(req.Argument)
+	case "bind_personal":
+		return app.bindDevice(req.Argument, true)
 	case "logout":
 		return nil, app.Logout()
 	case "reset":

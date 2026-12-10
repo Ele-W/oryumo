@@ -17,7 +17,7 @@ func (s *Server) devices(w http.ResponseWriter, r *http.Request, u domain.User) 
 	}
 	if s.service.Engine != nil {
 		for i := range list {
-			list[i].Online = s.service.Engine.Online(list[i].ID)
+			list[i].Online = list[i].Status == "registered" && !list[i].ConnectionPaused && s.service.Engine.Online(list[i].ID)
 		}
 	}
 	s.json(w, 200, map[string]any{"items": list})
@@ -42,14 +42,33 @@ func (s *Server) createDevice(w http.ResponseWriter, r *http.Request, u domain.U
 	s.json(w, 201, response)
 }
 
-// renewEnrollment 为未完成登记的设备重新签发短时码。
+// renewEnrollment 为当前账户的设备换发一次性密钥，原有客户端需要重新登记。
 func (s *Server) renewEnrollment(w http.ResponseWriter, r *http.Request, u domain.User) {
-	code, err := s.service.Store.RenewEnrollment(r.Context(), u.ID, r.PathValue("id"))
+	code, err := s.service.RenewEnrollment(r.Context(), u.ID, r.PathValue("id"))
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.json(w, 200, s.enrollmentResponse(code))
+}
+
+// deviceConnection 接收明确的目标状态；缺少 paused 时拒绝请求，避免意外恢复连接。
+func (s *Server) deviceConnection(w http.ResponseWriter, r *http.Request, u domain.User) {
+	var in struct {
+		Paused *bool `json:"paused"`
+	}
+	if !s.decode(w, r, &in) {
+		return
+	}
+	if in.Paused == nil {
+		s.fail(w, domain.ErrInvalid)
+		return
+	}
+	if err := s.service.SetDevicePaused(r.Context(), u.ID, r.PathValue("id"), *in.Paused); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // enrollmentResponse 仅在签发时返回可下载文件，列表与日志不保留一次性接入密钥。
@@ -59,6 +78,15 @@ func (s *Server) enrollmentResponse(code string) map[string]any {
 		response["client_config"] = clientconfig.New(*s.config.ClientProfile, code)
 	}
 	return response
+}
+
+// deleteDevice 只能删除当前会话所属设备，成功响应时该设备的在线连接已关闭。
+func (s *Server) deleteDevice(w http.ResponseWriter, r *http.Request, u domain.User) {
+	if err := s.service.DeleteDevice(r.Context(), u.ID, r.PathValue("id")); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // revokeDevice 撤销凭据并保存隧道停用版本，事务失败时不返回成功。

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ele-W/oryumo/v2/internal/api"
 	"github.com/Ele-W/oryumo/v2/internal/application"
 	"github.com/Ele-W/oryumo/v2/internal/domain"
 	"github.com/Ele-W/oryumo/v2/internal/repository"
@@ -27,16 +28,16 @@ func TestOptionalHTTPManagement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if server, listener, err := plainManagement(service, "", "", ""); server != nil || listener != nil || err != nil {
+	if server, listener, err := plainManagement(service, "", "", api.Config{}); server != nil || listener != nil || err != nil {
 		t.Fatal("未启用时不得创建额外监听")
 	}
 	for _, pair := range [][2]string{{"127.0.0.1:0", ""}, {"", "http://console.example.com"}, {"127.0.0.1:0", "https://console.example.com"}, {"127.0.0.1:0", "http://console.example.com/path"}} {
-		if _, _, err = plainManagement(service, pair[0], pair[1], ""); err == nil {
+		if _, _, err = plainManagement(service, pair[0], pair[1], api.Config{}); err == nil {
 			t.Fatal("无效 HTTP 配置未拒绝")
 		}
 	}
 	origin := "http://console.example.com:28000"
-	server, listener, err := plainManagement(service, "127.0.0.1:0", origin, t.TempDir())
+	server, listener, err := plainManagement(service, "127.0.0.1:0", origin, api.Config{WebDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}

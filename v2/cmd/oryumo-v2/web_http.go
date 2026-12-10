@@ -10,23 +10,19 @@ import (
 
 	"github.com/Ele-W/oryumo/v2/internal/api"
 	"github.com/Ele-W/oryumo/v2/internal/application"
-	"github.com/Ele-W/oryumo/v2/internal/desktopnet"
 )
 
 // plainManagement 为显式启用的 HTTP 页面建立独立来源边界，不改变主入口或 Agent 的 TLS 校验。
 // 默认两个参数都为空；只填写一项或填写 HTTPS 来源时拒绝启动，避免配置与实际协议不符。
-func plainManagement(service *application.Service, listen, origin, webDir string, profiles ...desktopnet.Profile) (*http.Server, net.Listener, error) {
+func plainManagement(service *application.Service, listen, origin string, config api.Config) (*http.Server, net.Listener, error) {
 	if listen == "" && origin == "" {
 		return nil, nil, nil
 	}
 	if listen == "" || !strings.HasPrefix(origin, "http://") {
 		return nil, nil, errors.New("HTTP 管理入口必须同时填写监听地址和完整 HTTP 来源")
 	}
-	config := api.Config{Origin: origin, SecureCookie: false, WebDir: webDir}
-	if len(profiles) > 0 {
-		// 复用 Agent 公开地址和 CA，API 初始化时独立绑定此 HTTP 入口的来源。
-		config.ClientProfile = &profiles[0]
-	}
+	// 网页请求按本入口的公开来源校验，独立 HTTP 模式保留导出配置中的桌面 TLS 地址。
+	config.Origin = origin
 	handler, err := api.New(service, config)
 	if err != nil {
 		return nil, nil, err

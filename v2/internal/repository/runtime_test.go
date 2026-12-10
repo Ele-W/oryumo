@@ -30,7 +30,22 @@ func TestVersionOneMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tunnel, err := legacy.CreateTunnel(ctx, u.ID, domain.TunnelInput{DeviceID: d.ID, Name: "已有配置", Protocol: "tcp", Target: "127.0.0.1:3000", PublicPort: 20000, Enabled: true}, "edge:20000", 10)
+	// 固定写入第一版表结构，避免迁移样本随当前创建接口的新增列而变化。
+	tunnel := domain.Tunnel{ID: "legacy-tunnel", DeviceID: d.ID, Name: "已有配置", Protocol: "tcp", Target: "127.0.0.1:3000", PublicEndpoint: "edge:20000", Enabled: true, Version: 1, State: "pending_engine"}
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec("INSERT INTO tunnels VALUES(?,?,?,?,?,?,?,?,?,?,?)", tunnel.ID, u.ID, d.ID, tunnel.Name, tunnel.Protocol, tunnel.Target, tunnel.PublicEndpoint, true, 1, tunnel.State, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec("INSERT INTO public_bindings VALUES('tcp','20000',?)", tunnel.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err = revision(ctx, tx, u.ID, "tunnel.create", tunnel); err != nil {
+		t.Fatal(err)
+	}
+	err = tx.Commit()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,8 +72,28 @@ func TestVersionOneMigration(t *testing.T) {
 	if err = s.db.QueryRow(`SELECT COUNT(*) FROM pragma_foreign_key_check`).Scan(&violations); err != nil || violations != 0 {
 		t.Fatal("升级后外键不一致", err)
 	}
-	if err = s.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 2 {
+	if err = s.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 8 {
 		t.Fatal("升级版本错误", err)
+	}
+	// 历史设备迁移后默认可连接，随后设置的暂停必须在重新打开数据库后继续生效。
+	devices, err := s.Devices(ctx, u.ID)
+	if err != nil || len(devices) != 1 || devices[0].ID != d.ID || devices[0].ConnectionPaused {
+		t.Fatal("迁移更改了历史设备的连接许可", err)
+	}
+	if err = s.SetDevicePaused(ctx, u.ID, d.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	devices, err = reopened.Devices(ctx, u.ID)
+	if err != nil || len(devices) != 1 || !devices[0].ConnectionPaused {
+		t.Fatal("重启后设备暂停状态丢失", err)
 	}
 }
 
@@ -78,7 +113,7 @@ func TestStaleReceiptIgnored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tunnel, err := s.CreateTunnel(ctx, u.ID, domain.TunnelInput{DeviceID: d.ID, Name: "隧道", Protocol: "tcp", Target: "127.0.0.1:3000", PublicPort: 20000, Enabled: true}, "edge:20000", 10)
+	tunnel, err := s.CreateTunnel(ctx, u.ID, domain.TunnelInput{DeviceID: d.ID, Name: "隧道", Protocol: "tcp", Target: "127.0.0.1:3000", PublicPort: 20000, Enabled: true}, "edge:20000", domain.Policy{TunnelLimit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}

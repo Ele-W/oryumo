@@ -128,6 +128,29 @@ func (a *App) findServer(id string) (serverRecord, error) {
 	return serverRecord{}, errors.New("服务器连接配置不存在")
 }
 
+// maintenanceConnections 同时列出账户直接接入的本机绑定和导入的独立配置；根绑定没有普通服务器记录。
+func (a *App) maintenanceConnections() ([]ServerConnection, error) {
+	records, err := a.ListServers()
+	if err != nil {
+		return nil, err
+	}
+	if err = localagent.BindingStatus(a.dir); errors.Is(err, os.ErrNotExist) {
+		return records, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	root := ServerConnection{ID: "@local", Name: "本机绑定"}
+	root.Status, err = a.DeviceAction("status", false)
+	if err == nil && !root.Status.DifferentAccount {
+		root.Profile, err = localagent.DeviceKeyProfile(a.dir)
+	}
+	if err != nil {
+		root.Error = err.Error()
+	}
+	return append([]ServerConnection{root}, records...), nil
+}
+
 // ListServers 并发查询各自的命名管道，一个服务器的网络或认证故障不会阻塞其他后台连接。
 func (a *App) ListServers() ([]ServerConnection, error) {
 	// 退出全部后台时先等待已有查询完成，防止轮询把刚停止的后台重新拉起。

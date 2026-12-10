@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"net"
 	"strconv"
 	"time"
 
@@ -12,15 +14,16 @@ import (
 )
 
 // tunnelColumns 统一读取字段，避免列表、详情和版本快照发生字段漂移。
-const tunnelColumns = `id,device_id,name,protocol,target,public_endpoint,enabled,version,state,created_at,applied_version,last_error`
+const tunnelColumns = `id,device_id,name,protocol,target,public_endpoint,enabled,version,state,created_at,applied_version,last_error,private`
 
 // scanner 使普通查询和事务查询共用同一个解码函数。
 type scanner interface{ Scan(...any) error }
 
-// scanTunnel 不读取所有者字段，避免将内部授权标识带入客户端模型。
-func scanTunnel(row scanner) (domain.Tunnel, error) {
+// scanTunnel 按统一列顺序读取隧道；后台查询的附加字段留在调用者，不进入客户端模型。
+func scanTunnel(row scanner, extra ...any) (domain.Tunnel, error) {
 	var t domain.Tunnel
-	err := row.Scan(&t.ID, &t.DeviceID, &t.Name, &t.Protocol, &t.Target, &t.PublicEndpoint, &t.Enabled, &t.Version, &t.State, &t.CreatedAt, &t.AppliedVersion, &t.LastError)
+	fields := []any{&t.ID, &t.DeviceID, &t.Name, &t.Protocol, &t.Target, &t.PublicEndpoint, &t.Enabled, &t.Version, &t.State, &t.CreatedAt, &t.AppliedVersion, &t.LastError, &t.Private}
+	err := row.Scan(append(fields, extra...)...)
 	return t, resourceError(err)
 }
 
@@ -98,8 +101,33 @@ func revision(ctx context.Context, tx *sql.Tx, owner, action string, t domain.Tu
 	return audit(ctx, tx, owner, action, t.ID)
 }
 
+// freePublicPort 在写事务内从允许范围中选取最小空闲入口。
+func freePublicPort(ctx context.Context, tx *sql.Tx, policy domain.Policy) (int, error) {
+	var port int
+	err := tx.QueryRowContext(ctx, `WITH candidates(port) AS (SELECT ? UNION ALL SELECT CAST(value AS INTEGER)+1 FROM public_bindings WHERE kind='tcp' AND CAST(value AS INTEGER) BETWEEN ? AND ?-1)
+            SELECT port FROM candidates WHERE NOT EXISTS(SELECT 1 FROM public_bindings WHERE kind='tcp' AND value=CAST(port AS TEXT)) ORDER BY port LIMIT 1`, policy.PortMin, policy.PortMin, policy.PortMax).Scan(&port)
+	if err == sql.ErrNoRows {
+		return 0, domain.ErrPortPoolFull
+	}
+	if err != nil {
+		return 0, err
+	}
+
+	return port, nil
+}
+
+// reserveBinding 只给公开隧道分配入口，暂停和切成私密可保留原有地址。
+func reserveBinding(ctx context.Context, tx *sql.Tx, t domain.Tunnel, port int) error {
+	value := t.PublicEndpoint
+	if t.Protocol == "tcp" {
+		value = strconv.Itoa(port)
+	}
+	_, err := tx.ExecContext(ctx, "INSERT INTO public_bindings(kind,value,tunnel_id) VALUES(?,?,?)", t.Protocol, value, t.ID)
+	return constraint(err)
+}
+
 // CreateTunnel 归属、配额、入口唯一占用和初始版本在一个事务中完成。
-func (s *Store) CreateTunnel(ctx context.Context, owner string, in domain.TunnelInput, endpoint string, limit int) (domain.Tunnel, error) {
+func (s *Store) CreateTunnel(ctx context.Context, owner string, in domain.TunnelInput, endpoint string, policy domain.Policy) (domain.Tunnel, error) {
 	id, err := auth.Secret()
 	if err != nil {
 		return domain.Tunnel{}, err
@@ -113,26 +141,70 @@ func (s *Store) CreateTunnel(ctx context.Context, owner string, in domain.Tunnel
 		return t, err
 	}
 	defer tx.Rollback()
+	// 用原始输入生成摘要，自动分配出的端口不参与比较。已成功的重试直接返回首次记录。
+	var fingerprint string
+	if in.RequestID != "" {
+		payload, err := json.Marshal(in)
+		if err != nil {
+			return t, err
+		}
+		fingerprint = auth.Digest(string(payload))
+		var previousID, previousHash string
+		err = tx.QueryRowContext(ctx, "SELECT tunnel_id,fingerprint FROM tunnel_requests WHERE owner_user_id=? AND request_id=?", owner, in.RequestID).Scan(&previousID, &previousHash)
+		if err == nil {
+			if previousHash != fingerprint {
+				return t, domain.ErrConflict
+			}
+			current, err := scanTunnel(tx.QueryRowContext(ctx, "SELECT "+tunnelColumns+" FROM tunnels WHERE owner_user_id=? AND id=?", owner, previousID))
+			if errors.Is(err, domain.ErrNotFound) {
+				return t, domain.ErrDraftRetired
+			}
+			return current, err
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return t, err
+		}
+	}
 	var status string
-	if err = tx.QueryRowContext(ctx, `SELECT status FROM devices WHERE id=? AND owner_user_id=? AND status!='revoked'`, in.DeviceID, owner).Scan(&status); err != nil {
+	var devicePrivate bool
+	if err = tx.QueryRowContext(ctx, `SELECT status,private FROM devices WHERE id=? AND owner_user_id=? AND status!='revoked'`, in.DeviceID, owner).Scan(&status, &devicePrivate); err != nil {
 		return t, resourceError(err)
 	}
+	// 在创建事务内继承整台设备的私密限制。
+	t.Private = devicePrivate || in.Private
 	var count int
 	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM tunnels WHERE owner_user_id=?`, owner).Scan(&count); err != nil {
 		return t, err
 	}
-	if count >= limit {
+	if count >= policy.TunnelLimit {
 		return t, domain.ErrQuota
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO tunnels(id,owner_user_id,device_id,name,protocol,target,public_endpoint,enabled,version,state,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, t.ID, owner, t.DeviceID, t.Name, t.Protocol, t.Target, t.PublicEndpoint, t.Enabled, t.Version, t.State, t.CreatedAt); err != nil {
+	if t.Private {
+		t.PublicEndpoint = ""
+	} else {
+		if t.Protocol == "http" && endpoint == "" {
+			return t, domain.ErrInvalid
+		}
+		if in.Protocol == "tcp" && in.PublicPort == 0 {
+			in.PublicPort, err = freePublicPort(ctx, tx, policy)
+			if err != nil {
+				return t, err
+			}
+			t.PublicEndpoint = net.JoinHostPort(policy.PublicHost, strconv.Itoa(in.PublicPort))
+		}
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO tunnels(id,owner_user_id,device_id,name,protocol,target,public_endpoint,enabled,version,state,created_at,private) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, t.ID, owner, t.DeviceID, t.Name, t.Protocol, t.Target, t.PublicEndpoint, t.Enabled, t.Version, t.State, t.CreatedAt, t.Private); err != nil {
 		return t, err
 	}
-	kind, value := "tcp", strconv.Itoa(in.PublicPort)
-	if in.Protocol == "http" {
-		kind, value = "http", endpoint
+	if !t.Private {
+		if err = reserveBinding(ctx, tx, t, in.PublicPort); err != nil {
+			return t, err
+		}
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO public_bindings(kind,value,tunnel_id) VALUES(?,?,?)`, kind, value, t.ID); err != nil {
-		return t, constraint(err)
+	if in.RequestID != "" {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO tunnel_requests(owner_user_id,request_id,tunnel_id,fingerprint) VALUES(?,?,?,?)", owner, in.RequestID, t.ID, fingerprint); err != nil {
+			return t, err
+		}
 	}
 	if err = revision(ctx, tx, owner, "tunnel.create", t); err != nil {
 		return t, err
@@ -210,7 +282,7 @@ func (s *Store) RevokeDevice(ctx context.Context, owner, id string) error {
 	if status == "revoked" {
 		return nil
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE devices SET status='revoked' WHERE id=? AND owner_user_id=?`, id, owner); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE devices SET status='revoked',connection_paused=0 WHERE id=? AND owner_user_id=?`, id, owner); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM enrollment_codes WHERE device_id=? AND owner_user_id=?`, id, owner); err != nil {

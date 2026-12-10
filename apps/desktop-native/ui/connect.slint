@@ -1,5 +1,5 @@
 import { CheckBox, ComboBox, LineEdit, ScrollView, TextEdit, Palette } from "std-widgets.slint";
-import { Theme, Icon, Caption, Title, Panel, Button, PrimaryButton, NavItem, SectionHeading, StatusPill, WindowButton, ColorPalette } from "components.slint";
+import { Theme, Icon, Caption, Title, Panel, Button, PrimaryButton, NavItem, SectionHeading, StatusPill, CaptionActions, ColorPalette } from "components.slint";
 
 import { ServiceGrid, TunnelRow } from "service-grid.slint";
 export { TunnelRow } from "service-grid.slint";
@@ -34,7 +34,7 @@ component ConnectionFields inherits VerticalLayout {
 }
 
 export component ConnectWindow inherits Window {
-    title: "Oryumo Connect";
+    title: "Oryumo Connect · 连接维护工具";
     icon: @image-url("../../../packages/branding/assets/oryumo-mark.png");
     // 自绘融合标题栏由系统移动区域接管拖动，边缘缩放继续交给 Windows 后端。
     no-frame: true; resize-border-width: 5px;
@@ -168,18 +168,12 @@ export component ConnectWindow inherits Window {
                     }
                     // 留白独占剩余宽度，拖动命中区域与页签、系统按钮没有重叠。
                     TitleDragArea { enabled: !root.native-frame; horizontal-stretch: 1; toggle-maximized => { root.maximized = !root.maximized; } }
-                    // 更新入口进入偏好设置，安装仍需用户确认；红色与无障碍名称同时提示新版本。
-                    WindowButton {
-                        width: 36px; glyph-size: 17px; glyph: @image-url("assets/icons/Download.svg");
-                        label: root.available-version.is-empty ? "检查软件更新" : "发现新版本 " + root.available-version;
-                        ink: root.available-version.is-empty ? #111111 : (root.dark ? #ff696e : #d52735);
-                        light-backing: root.dark && root.available-version.is-empty;
-                        clicked => { root.settings-tab = 3; root.page = 4; if root.available-version.is-empty && !root.busy { root.update(); } }
+                    // 标题栏只触发既有的检查、安装确认和仓库打开流程。
+                    CaptionActions { dark: root.dark; available-version: root.available-version; maximized: root.maximized;
+                        update => { root.settings-tab = 3; root.page = 4; if root.available-version.is-empty && !root.busy { root.update(); } }
+                        settings => { root.page = 4; } repository => { root.open-repository(); } minimize => { root.minimized = true; }
+                        maximize => { root.maximized = !root.maximized; } close => { root.close-window(); }
                     }
-                    WindowButton { width: 36px; glyph-size: 18px; label: "打开 GitHub 项目主页"; glyph: @image-url("assets/icons/GitHub.svg"); clicked => { root.open-repository(); } }
-                    WindowButton { label: "最小化"; glyph: @image-url("assets/icons/Minus.svg"); clicked => { root.minimized = true; } }
-                    WindowButton { label: root.maximized ? "还原窗口" : "最大化"; glyph: root.maximized ? @image-url("assets/icons/Copy.svg") : @image-url("assets/icons/Square.svg"); clicked => { root.maximized = !root.maximized; } }
-                    WindowButton { label: "关闭窗口，后台保持连接"; glyph: @image-url("assets/icons/X.svg"); close-button: true; clicked => { root.close-window(); } }
                 }
             }
             HorizontalLayout {

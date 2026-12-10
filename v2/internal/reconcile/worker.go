@@ -64,6 +64,7 @@ func (w *Worker) run(ctx context.Context) {
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
 	for {
+		generation := w.store.RuntimeGeneration()
 		items, err := w.store.RuntimeItems(ctx)
 		if err != nil && ctx.Err() == nil {
 			log.Printf("读取配置调和快照失败：%v", err)
@@ -72,12 +73,18 @@ func (w *Worker) run(ctx context.Context) {
 			if ctx.Err() != nil {
 				return
 			}
-			if !item.Allowed {
-				w.engine.DisconnectDevice(item.Tunnel.DeviceID)
+			// 删除后整轮旧快照失效，下一轮重新读取，避免再次打开已释放的入口。
+			var result engine.Result
+			if !w.store.ApplySnapshot(generation, func() {
+				if !item.Allowed {
+					w.engine.DisconnectUnauthorizedDevice(item.Tunnel.DeviceID)
+				}
+				apply, cancel := context.WithTimeout(ctx, 5*time.Second)
+				defer cancel()
+				result = w.engine.Apply(apply, item.Tunnel, item.Allowed)
+			}) {
+				break
 			}
-			apply, cancel := context.WithTimeout(ctx, 5*time.Second)
-			result := w.engine.Apply(apply, item.Tunnel, item.Allowed)
-			cancel()
 			if item.Tunnel.State == result.State && item.Tunnel.AppliedVersion == result.AppliedVersion && item.Tunnel.LastError == result.Error {
 				continue
 			}

@@ -1,0 +1,295 @@
+package desktop
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/Ele-W/oryumo/v2/internal/auth"
+	"github.com/Ele-W/oryumo/v2/internal/domain"
+	"github.com/Ele-W/oryumo/v2/internal/localagent"
+	_ "modernc.org/sqlite"
+)
+
+// localDraft 保存用户输入与版本，来源只用于本机匹配。公网地址必须以服务端回执为准。
+type localDraft struct {
+	domain.TunnelInput
+	Source  string `json:"source"`
+	Version int    `json:"version"`
+	Locked  bool   `json:"locked"`
+	Problem string `json:"problem"`
+	origin  string
+}
+
+// draftStore 为各窗口共用同一个本机数据库。仅读取且从未建草稿时跳过建库。
+func (a *App) draftStore(create bool) (*sql.DB, error) {
+	path := filepath.Join(a.dir, "personal-drafts.db")
+	if !create {
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			return nil, nil
+		} else if err != nil {
+			return nil, err
+		}
+	}
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err = f.Close(); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	_, err = db.Exec(`PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS drafts (id TEXT PRIMARY KEY, source TEXT NOT NULL, origin TEXT NOT NULL, device TEXT NOT NULL, body TEXT NOT NULL, version INTEGER NOT NULL, sending INTEGER NOT NULL DEFAULT 0);`)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+// draftBinding 从真实绑定决定目标来源。只有从未接入的本机允许暂不指定目标。
+func (a *App) draftBinding(source string) (string, string, error) {
+	dir := a.dir
+	if source != "" {
+		var err error
+		dir, err = a.serverDirectory(source)
+		if err != nil {
+			return "", "", err
+		}
+	}
+	if err := localagent.BindingStatus(dir); err != nil {
+		if source == "" && os.IsNotExist(err) {
+			return "", "", nil
+		}
+		return "", "", err
+	}
+	return localagent.BindingIdentity(dir)
+}
+
+// saveDraft 在本地以版本条件写入；已发送而回执未知的草稿会保持只读，直至重试获得确定结果。
+func (a *App) saveDraft(req bridgeRequest) error {
+	var d localDraft
+	if json.Unmarshal(req.Body, &d) != nil {
+		return errors.New("本机草稿格式有误")
+	}
+	d.Name = strings.TrimSpace(d.Name)
+	d.Target = strings.TrimSpace(d.Target)
+	host, p, err := net.SplitHostPort(d.Target)
+	port, numErr := strconv.Atoi(p)
+	if req.Method != "DELETE" && (d.Name == "" || utf8.RuneCountInString(d.Name) > 80 || err != nil || host == "" || numErr != nil || port < 1 || port > 65535 || (d.Protocol != "tcp" && d.Protocol != "http") || d.PublicPort < 0 || d.PublicPort > 65535 || (!d.Private && d.Protocol == "http" && d.Subdomain == "")) {
+		return errors.New("请检查草稿名称、协议、目标地址与入口")
+	}
+	db, err := a.draftStore(true)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if req.Method == "POST" {
+		origin, device, err := a.draftBinding(d.Source)
+		if err != nil {
+			return err
+		}
+		if d.DeviceID != device {
+			return errors.New("本机设备绑定已改变，请刷新后重试")
+		}
+		d.RequestID, err = auth.Secret()
+		if err != nil {
+			return err
+		}
+		body, err := json.Marshal(d.TunnelInput)
+		if err != nil {
+			return err
+		}
+		_, err = db.Exec("INSERT INTO drafts(id,source,origin,device,body,version) VALUES(?,?,?,?,?,1)", d.RequestID, d.Source, origin, device, string(body))
+		return err
+	}
+	// 草稿来源和服务端设备一经确定不允许由后续表单改写。
+	var stored string
+	if err = db.QueryRow("SELECT body FROM drafts WHERE id=? AND version=? AND sending=0", d.RequestID, d.Version).Scan(&stored); err != nil {
+		return errors.New("草稿已变更或正在发布，请刷新后重试")
+	}
+	var prior domain.TunnelInput
+	if json.Unmarshal([]byte(stored), &prior) != nil {
+		return errors.New("无法读取原草稿")
+	}
+	var res sql.Result
+	switch req.Method {
+	case "DELETE":
+		res, err = db.Exec("DELETE FROM drafts WHERE id=? AND version=? AND sending=0", d.RequestID, d.Version)
+	case "PATCH":
+		prior.Name = d.Name
+		prior.Target = d.Target
+		prior.Enabled = d.Enabled
+		// 发布失败时也可重新选择公开端口或子域名。
+		prior.PublicPort = d.PublicPort
+		prior.Subdomain = d.Subdomain
+		payload, _ := json.Marshal(prior)
+		res, err = db.Exec("UPDATE drafts SET body=?,version=version+1 WHERE id=? AND version=? AND sending=0", string(payload), d.RequestID, d.Version)
+	default:
+		return errors.New("不支持的草稿操作")
+	}
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err == nil && affected == 0 {
+		return errors.New("草稿已变更，请刷新后重试")
+	}
+	return err
+}
+
+// attachLocalDrafts 将尚无归属的本机草稿系到用户刚刚明确导入的设备，原有草稿归属不变。
+func (a *App) attachLocalDrafts(source string) error {
+	db, err := a.draftStore(false)
+	if err != nil || db == nil {
+		return err
+	}
+	defer db.Close()
+	origin, device, err := a.draftBinding(source)
+	if err != nil {
+		return err
+	}
+	if origin == "" || device == "" {
+		return errors.New("无法核实导入配置的设备来源")
+	}
+	_, err = db.Exec("UPDATE drafts SET source=?,origin=?,device=?,version=version+1 WHERE origin='' AND device='' AND sending=0", source, origin, device)
+	return err
+}
+
+// readDrafts 先释放查询游标，再按具体记录领取发布任务，避免连接池内互相等待。
+func readDrafts(db *sql.DB) ([]localDraft, error) {
+	rows, err := db.Query("SELECT id,source,origin,device,body,version,sending FROM drafts ORDER BY rowid")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []localDraft
+	for rows.Next() {
+		var d localDraft
+		var id, device, body string
+		if err = rows.Scan(&id, &d.Source, &d.origin, &device, &body, &d.Version, &d.Locked); err != nil {
+			return nil, err
+		}
+		if err = json.Unmarshal([]byte(body), &d.TunnelInput); err != nil {
+			return nil, err
+		}
+		d.RequestID = id
+		d.DeviceID = device
+		result = append(result, d)
+	}
+	return result, rows.Err()
+}
+
+// workspaceDrafts 只向实际拥有绑定设备的登录账户发送草稿；访客及旧服务端仅查看本地内容。
+func (a *App) workspaceDrafts(publish bool, privateCapable ...bool) ([]localDraft, error) {
+	result := []localDraft{}
+	db, err := a.draftStore(false)
+	if err != nil || db == nil {
+		return result, err
+	}
+	defer db.Close()
+	drafts, err := readDrafts(db)
+	if err != nil || len(drafts) == 0 {
+		return result, err
+	}
+	a.mu.Lock()
+	origin := ""
+	if a.client != nil {
+		origin = a.client.Profile.Server
+	}
+	a.mu.Unlock()
+	owned := map[string]bool{}
+	if origin != "" {
+		res, err := a.Request("GET", "/devices", "")
+		if err != nil {
+			return nil, err
+		}
+		var list struct {
+			Items []domain.Device `json:"items"`
+		}
+		if res.Status != 200 || json.Unmarshal([]byte(res.Body), &list) != nil {
+			return nil, errors.New("无法核对草稿的设备归属")
+		}
+		for _, d := range list.Items {
+			if d.Status != "revoked" {
+				owned[d.ID] = true
+			}
+		}
+	}
+	for _, d := range drafts {
+		bound, device, err := a.draftBinding(d.Source)
+		if err != nil {
+			continue
+		}
+		// 已绑定的草稿不能迁移到另一服务器或另一个设备，即使显示名称相同。
+		if d.origin != "" && (bound != d.origin || device != d.DeviceID) {
+			continue
+		}
+		if origin != "" && bound != "" && (origin != bound || !owned[device]) {
+			continue
+		}
+		d.DeviceID = device
+		// 不能把私密草稿发给可能忽略权限字段的老服务端。
+		if d.Private && (len(privateCapable) == 0 || !privateCapable[0]) {
+			d.Problem = "需要支持私密访问的服务端"
+			result = append(result, d)
+			continue
+		}
+		if origin == "" || !publish || device == "" {
+			result = append(result, d)
+			continue
+		}
+		// 在发请求前持久化目标和发送状态，崩溃重启仍会重用同一请求标识。
+		claim, err := db.Exec("UPDATE drafts SET sending=1,origin=?,device=? WHERE id=? AND version=? AND (origin='' OR (origin=? AND device=?))", origin, device, d.RequestID, d.Version, origin, device)
+		if err != nil {
+			return nil, err
+		}
+		n, err := claim.RowsAffected()
+		if err != nil {
+			return nil, err
+		}
+		if n == 0 {
+			continue
+		}
+		d.Locked = true
+		payload, _ := json.Marshal(d.TunnelInput)
+		reply, sendErr := a.Request("POST", "/tunnels", string(payload))
+		var created domain.Tunnel
+		if sendErr == nil && ((reply.Status == 201 && json.Unmarshal([]byte(reply.Body), &created) == nil && created.DeviceID == device && len(created.ID) == 64) || reply.Status == 410) {
+			if _, err = db.Exec("DELETE FROM drafts WHERE id=? AND version=?", d.RequestID, d.Version); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		d.Problem = "发布回执尚未确认，稍后自动重试"
+		if sendErr == nil && reply.Status >= 400 && reply.Status < 500 {
+			var apiError struct {
+				Error struct {
+					Message string `json:"message"`
+				} `json:"error"`
+			}
+			if json.Unmarshal([]byte(reply.Body), &apiError) == nil && apiError.Error.Message != "" {
+				d.Problem = apiError.Error.Message
+			} else {
+				d.Problem = fmt.Sprintf("服务器返回 HTTP %d", reply.Status)
+			}
+			if _, err = db.Exec("UPDATE drafts SET sending=0 WHERE id=? AND version=?", d.RequestID, d.Version); err != nil {
+				return nil, err
+			}
+			d.Locked = false
+		}
+		result = append(result, d)
+	}
+	return result, nil
+}

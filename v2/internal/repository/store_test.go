@@ -37,16 +37,16 @@ func TestPersistenceSecretsAndConstraints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.CreateSession(ctx, u.ID, "原始会话令牌", "原始 CSRF 令牌", time.Now().Add(time.Hour).Unix()); err != nil {
-		t.Fatal(err)
-	}
 	var passwordHash []byte
 	var storedToken, storedSession string
 	if err = s.db.QueryRow(`SELECT password_hash FROM users WHERE id=?`, u.ID).Scan(&passwordHash); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(passwordHash), "$2") {
-		t.Fatal("密码未使用 bcrypt 哈希")
+	if err = s.CreateSession(ctx, u.ID, "原始会话令牌", "原始 CSRF 令牌", time.Now().Add(time.Hour).Unix(), "", passwordHash, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(passwordHash), "$argon2id$") {
+		t.Fatal("密码未使用带盐 Argon2id 摘要")
 	}
 	if err = s.db.QueryRow(`SELECT token_hash FROM device_credentials`).Scan(&storedToken); err != nil {
 		t.Fatal(err)
@@ -65,7 +65,7 @@ func TestPersistenceSecretsAndConstraints(t *testing.T) {
 	if err == nil {
 		t.Fatal("数据库允许跨账户绑定设备")
 	}
-	tunnel, err := s.CreateTunnel(ctx, u.ID, domain.TunnelInput{DeviceID: d.ID, Name: "网站", Protocol: "tcp", Target: "127.0.0.1:3000", PublicPort: 20000, Enabled: true}, "edge:20000", 10)
+	tunnel, err := s.CreateTunnel(ctx, u.ID, domain.TunnelInput{DeviceID: d.ID, Name: "网站", Protocol: "tcp", Target: "127.0.0.1:3000", PublicPort: 20000, Enabled: true}, "edge:20000", domain.Policy{TunnelLimit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestPersistenceSecretsAndConstraints(t *testing.T) {
 	if _, _, err = s.Session(ctx, "原始会话令牌"); !errors.Is(err, domain.ErrUnauthorized) {
 		t.Fatal("停用账户的会话仍有效")
 	}
-	if _, err = s.DeviceIdentity(ctx, token); !errors.Is(err, domain.ErrUnauthorized) {
+	if _, err = s.DeviceIdentity(ctx, token); !errors.Is(err, domain.ErrDevicePaused) {
 		t.Fatal("停用账户的设备凭据仍有效")
 	}
 }
@@ -177,7 +177,7 @@ func TestOutboxFailureRollsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := domain.TunnelInput{DeviceID: d.ID, Name: "站点", Protocol: "tcp", Target: "127.0.0.1:3000", PublicPort: 20000, Enabled: true}
-	if _, err = s.CreateTunnel(ctx, u.ID, in, "edge:20000", 10); err == nil {
+	if _, err = s.CreateTunnel(ctx, u.ID, in, "edge:20000", domain.Policy{TunnelLimit: 10}); err == nil {
 		t.Fatal("outbox 写入失败仍报告保存成功")
 	}
 	for _, table := range []string{"tunnels", "public_bindings", "config_revisions", "outbox_events"} {
@@ -193,7 +193,7 @@ func TestOutboxFailureRollsBack(t *testing.T) {
 	if _, err = s.db.Exec(`DROP TRIGGER fail_outbox`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.CreateTunnel(ctx, u.ID, in, "edge:20000", 10); err != nil {
+	if _, err = s.CreateTunnel(ctx, u.ID, in, "edge:20000", domain.Policy{TunnelLimit: 10}); err != nil {
 		t.Fatal("失败的事务占用了端口：", err)
 	}
 }

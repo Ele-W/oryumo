@@ -204,3 +204,23 @@ export component ColorPalette inherits Rectangle {
         }
     }
 }
+
+// 两种桌面工作台共享相同的标题栏工具、版本提醒与 Windows 窗口按钮顺序。
+export component CaptionActions inherits HorizontalLayout {
+    in property <string> available-version; in property <bool> dark; in property <bool> maximized;
+    callback update(); callback repository(); callback settings(); callback minimize(); callback maximize(); callback close();
+    // 三个工具按钮和三个窗口按钮在两个工作台中使用相同顺序。
+    spacing: 0px; width: 246px; height: 48px;
+    WindowButton {
+        width: 36px; glyph-size: 17px; glyph: @image-url("assets/icons/Download.svg");
+        label: root.available-version.is-empty ? "检查软件更新" : "发现新版本 " + root.available-version;
+        ink: root.available-version.is-empty ? #111111 : (root.dark ? #ff696e : #d52735);
+        light-backing: root.dark && root.available-version.is-empty;
+        clicked => { root.update(); }
+    }
+    WindowButton { width: 36px; glyph-size: 18px; label: "打开 GitHub 项目主页"; glyph: @image-url("assets/icons/GitHub.svg"); clicked => { root.repository(); } }
+    WindowButton { width: 36px; glyph-size: 17px; label: "偏好设置"; glyph: @image-url("assets/icons/Settings.svg"); clicked => { root.settings(); } }
+    WindowButton { label: "最小化"; glyph: @image-url("assets/icons/Minus.svg"); clicked => { root.minimize(); } }
+    WindowButton { label: root.maximized ? "还原窗口" : "最大化"; glyph: root.maximized ? @image-url("assets/icons/Copy.svg") : @image-url("assets/icons/Square.svg"); clicked => { root.maximize(); } }
+    WindowButton { label: "关闭窗口，后台保持连接"; glyph: @image-url("assets/icons/X.svg"); close-button: true; clicked => { root.close(); } }
+}

@@ -1,0 +1,100 @@
+import { LineEdit } from "std-widgets.slint";
+import { ChoiceField } from "choice-field.slint";
+import { Skin, Label, Note, Action, Hit, Segment } from "desktop-controls.slint";
+import { ViewSwitch } from "navigation.slint";
+
+// 设置与连接维护共用当前工作台，底层选区与滚动位置保留。
+export component SettingsSheet inherits FocusScope {
+    // 草稿仅属于当前面板，点击应用后由桥接保存，再用回传值更新整个工作台。
+    in property <int> saved-theme-mode; in property <string> saved-accent;
+    in property <bool> appearance-pending; in property <string> appearance-error;
+    private property <int> draft-mode: saved-theme-mode;
+    private property <string> draft-accent: saved-accent;
+    callback save-appearance(int,string);
+    in-out property <bool> card-view;
+    in-out property <int> startup-index;
+    in property <int> saved-startup-index;
+    in property <bool> startup-ready;
+    in property <bool> needs-update;
+    in property <bool> busy;
+    in property <string> error;
+    callback action(string);
+    init => { self.focus(); }
+    key-pressed(e) => {
+        if e.text == Key.Escape && !root.busy { root.action("back"); return accept; }
+        return reject;
+    }
+    // 拦住穿透点击，背景工作台仍提供清晰的导航上下文。
+    Rectangle { background: Skin.overlay; TouchArea { } }
+    Rectangle {
+        width: 464px; height: content.preferred-height;
+        x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
+        background: Skin.surface; border-radius: 16px; border-width: 1px; border-color: Skin.line;
+        content := VerticalLayout { padding: 24px; spacing: 16px;
+            Label { text: "偏好设置"; font-size: 22px; font-weight: 650; }
+            HorizontalLayout { height: 32px; spacing: 12px;
+                Label { text: "外观模式"; horizontal-stretch: 1; }
+                Rectangle { width: modes.preferred-width; border-radius: 9px; background: Skin.hover;
+                    modes := HorizontalLayout { padding: 3px; spacing: 2px;
+                        for mode[index] in ["跟随系统", "浅色", "深色"]: Segment {
+                            name: mode; chosen: root.draft-mode == index; available: !root.appearance-pending;
+                            accessible-description: self.chosen ? "当前选择" : "切换外观模式";
+                            invoke => { root.draft-mode = index; }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout { height: 32px; spacing: 7px;
+                Label { text: "主题色"; horizontal-stretch: 1; }
+                for swatch in [
+                    { name: "品牌紫", hex: "", tint: #6755d8 }, { name: "蓝色", hex: "#2678d4", tint: #2678d4 },
+                    { name: "青绿", hex: "#168568", tint: #168568 }, { name: "琥珀", hex: "#bc752b", tint: #bc752b }
+                ]: Hit {
+                    name: swatch.name; width: 28px; height: 28px; border-radius: 14px;
+                    available: !root.appearance-pending;
+                    accessible-description: root.draft-accent == swatch.hex ? "已选择" : "选择主题色";
+                    border-width: self.focused || root.draft-accent == swatch.hex ? 2px : 0px; border-color: Skin.ink;
+                    Rectangle { x: 4px; y: 4px; width: 20px; height: 20px; border-radius: 10px; background: swatch.tint; }
+                    invoke => { root.draft-accent = swatch.hex; }
+                }
+                LineEdit { width: 92px; text <=> root.draft-accent; placeholder-text: "#6755D8"; accessible-label: "自定义主题色"; enabled: !root.appearance-pending; }
+            }
+            if !root.appearance-error.is-empty: Note { text: root.appearance-error; color: Skin.danger; }
+            HorizontalLayout { height: 32px; alignment: end;
+                Action { name: "应用外观"; available: !root.appearance-pending && (root.draft-mode != root.saved-theme-mode || root.draft-accent != root.saved-accent || !root.appearance-error.is-empty);
+                    opacity: self.available ? 1 : 0.55; invoke => { root.save-appearance(root.draft-mode, root.draft-accent); } }
+            }
+            Rectangle { height: 1px; background: Skin.line; }
+            HorizontalLayout { height: 32px; spacing: 12px;
+                Label { text: "隧道视图"; horizontal-stretch: 1; }
+                ViewSwitch { card-view <=> root.card-view; interactive: true; }
+            }
+            Rectangle { height: 1px; background: Skin.line; }
+            // 选中启动方式仅修改草稿，保存后以操作系统回执为准。
+            HorizontalLayout { height: 34px; spacing: 8px;
+                Label { text: "登录系统时"; horizontal-stretch: 1; }
+                ChoiceField {
+                    width: 144px; model: ["不自动启动", "仅启动后台", "打开工作台"];
+                    accessible-label: "登录系统时"; current-index <=> root.startup-index;
+                    enabled: root.startup-ready && !root.busy;
+                }
+                Action { name: "保存"; available: root.startup-ready && !root.busy && (root.startup-index != root.saved-startup-index || root.needs-update);
+                    opacity: self.available ? 1 : 0.5; invoke => { root.action("save-startup"); } }
+            }
+            if root.needs-update: Note { text: "程序位置已改变，保存后将更新自启路径。"; }
+            Rectangle { height: 1px; background: Skin.line; }
+            HorizontalLayout { height: 44px; spacing: 8px;
+                VerticalLayout { alignment: center; spacing: 3px; horizontal-stretch: 1;
+                    Label { text: "连接维护"; }
+                    Note { text: "服务器配置、诊断与日志"; }
+                }
+                Action { name: "管理连接"; glyph: @image-url("../assets/icons/Settings.svg");
+                    quiet: true; available: !root.busy; invoke => { root.action("maintenance"); } }
+            }
+            if !root.error.is-empty: Text { text: root.error; color: Skin.secondary; font-size: 12px; wrap: word-wrap; }
+            HorizontalLayout { alignment: end; height: 34px;
+                Action { name: "返回工作台"; primary: true; available: !root.busy; invoke => { root.action("back"); } }
+            }
+        }
+    }
+}

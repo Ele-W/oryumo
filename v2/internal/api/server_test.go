@@ -161,9 +161,53 @@ func TestAccountIsolation(t *testing.T) {
 		t.Fatal("越权或无效创建产生了副作用")
 	}
 	// 未实现的资源接口必须拒绝请求，不能回落到无范围的旧版 API。
-	for _, path := range []string{"/tunnels/export", "/logs", "/events", "/admin/users"} {
+	f.expect(f.b, "GET", "/admin/users", nil, 403)
+	for _, path := range []string{"/tunnels/export", "/logs", "/events"} {
 		f.expect(f.b, "GET", path, nil, 404)
 	}
+}
+
+// TestDeviceConnectionPermissions 验证设备暂停不能越权、重复提交只记一次活动，
+// 并覆盖暂停期间换发和兑换密钥后仍需显式恢复的场景。
+func TestDeviceConnectionPermissions(t *testing.T) {
+	f := newFixture(t)
+	f.login()
+	id, old := f.device(f.a, "暂停测试")
+	base := "/devices/" + id
+	pause := map[string]bool{"paused": true}
+	resume := map[string]bool{"paused": false}
+	f.expect(f.b, "PUT", base+"/connection", pause, 404)
+	if status, _ := f.call(f.a, "PUT", base+"/connection", pause, false); status != 403 {
+		t.Fatalf("缺少页面授权时应拒绝暂停，实际 %d", status)
+	}
+	f.expect(f.a, "PUT", base+"/connection", map[string]bool{}, 400)
+	f.expect(f.a, "PUT", base+"/connection", pause, 204)
+	f.expect(f.a, "PUT", base+"/connection", pause, 204)
+	code := f.expect(f.a, "POST", base+"/enrollment", nil, 200)["enrollment_code"].(string)
+	bare := &http.Client{}
+	f.expect(bare, "POST", "/devices/enroll", map[string]string{"code": old}, 401)
+	data := f.expect(bare, "POST", "/devices/enroll", map[string]string{"code": code}, 200)
+	if data["device_id"] != id {
+		t.Fatal("换发密钥应保留原设备标识")
+	}
+	device := f.expect(f.a, "GET", "/devices", nil, 200)["items"].([]any)[0].(map[string]any)
+	if device["connection_paused"] != true || device["status"] != "registered" || device["online"] != false {
+		t.Fatal("换钥或登记覆盖了暂停设置")
+	}
+	f.expect(f.b, "PUT", base+"/connection", resume, 404)
+	f.expect(f.a, "PUT", base+"/connection", resume, 204)
+	f.expect(f.a, "PUT", base+"/connection", resume, 204)
+	events := f.expect(f.a, "GET", "/activity", nil, 200)["items"].([]any)
+	counts := map[string]int{}
+	for _, event := range events {
+		counts[event.(map[string]any)["action"].(string)]++
+	}
+	if counts["device.pause"] != 1 || counts["device.resume"] != 1 {
+		t.Fatal("重复设置连接许可产生了多余的活动记录")
+	}
+	f.expect(f.a, "POST", base+"/revoke", nil, 204)
+	f.expect(f.a, "PUT", base+"/connection", resume, 409)
+	f.expect(f.a, "POST", base+"/enrollment", nil, 409)
 }
 
 // TestEnrollmentRevocationAndLogout 覆盖登记码轮换、重放、设备凭据与用户会话分离。

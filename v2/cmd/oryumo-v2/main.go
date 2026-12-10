@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -44,6 +45,9 @@ func run() error {
 	deviceLimit := flag.Int("device-limit", 10, "单账户有效设备配额")
 	tunnelLimit := flag.Int("tunnel-limit", 50, "单账户隧道配额")
 	createUser := flag.String("create-user", "", "创建本地账户后退出，不启动服务")
+	// 角色引导只允许从服务器终端显式执行，旧数据库升级时不自动提权。
+	initAdmin := flag.String("init-admin", "", "将指定的已有账户设为首位平台管理员")
+	firstClient := flag.String("create-first-client", "", "为已初始化的平台创建首位客户端用户")
 	agentListen := flag.String("agent-listen", "127.0.0.1:8025", "V2 Agent 反向通道监听")
 	agentCert := flag.String("agent-cert", "", "Agent 通道 TLS 证书，非回环必填")
 	agentKey := flag.String("agent-key", "", "Agent 通道 TLS 私钥")
@@ -53,25 +57,44 @@ func run() error {
 	webKey := flag.String("web-key", "", "独立 HTTPS 管理私钥")
 	webHTTPListen := flag.String("web-http-listen", "", "可选 HTTP 管理入口监听")
 	webHTTPOrigin := flag.String("web-http-origin", "", "可选 HTTP 管理入口公开来源")
+	// 独立的 HTTP 网页可与仍需 TLS 的桌面 API、Agent 通道共存。
+	webHTTPOnly := flag.Bool("web-http-only", os.Getenv("ORYUMO_WEB_HTTP_ONLY") == "1", "网页只在指定 HTTP 入口提供，主入口保留桌面 API")
 	publicIP := flag.String("public-ip", "127.0.0.1", "TCP 转发绑定 IP，由管理员配置")
 	httpListen := flag.String("http-listen", "127.0.0.1:8081", "HTTP Host 路由监听，配置域名后缀后开启")
 	httpPort := flag.Int("http-public-port", 8081, "HTTP 外部访问端口")
 	flag.Parse()
+
 	store, err := repository.Open(*dbPath)
 	if err != nil {
 		return fmt.Errorf("打开 V2 数据库失败：%w", err)
 	}
 	defer store.Close()
-	if *createUser != "" {
+	if *initAdmin != "" {
+		if *createUser != "" || *firstClient != "" {
+			return errors.New("每次只能执行一项账号管理操作")
+		}
+		return store.InitAdmin(context.Background(), *initAdmin)
+	}
+	if *createUser != "" || *firstClient != "" {
+		if *createUser != "" && *firstClient != "" {
+			return errors.New("请选择一种开户方式")
+		}
 		password := os.Getenv("ORYUMO_INITIAL_PASSWORD")
 		if password == "" {
-			fmt.Print("请输入新账户密码（12–72 字节，输入不回显）：")
+			fmt.Print("请输入新账户密码（输入不回显）：")
 			b, err := term.ReadPassword(int(os.Stdin.Fd()))
 			fmt.Println()
 			if err != nil {
 				return fmt.Errorf("读取密码失败：%w", err)
 			}
 			password = string(b)
+		}
+		if *firstClient != "" {
+			if err = application.Credentials(*firstClient, password); err != nil {
+				return err
+			}
+			_, err = store.CreateClient(context.Background(), "", *firstClient, password, true)
+			return err
 		}
 		if err = application.Credentials(*createUser, password); err != nil {
 			return err
@@ -81,6 +104,9 @@ func run() error {
 		}
 		fmt.Printf("已创建账户：%s\n", *createUser)
 		return nil
+	}
+	if *webHTTPOnly && (*webHTTPListen == "" || *webHTTPOrigin == "" || !strings.HasPrefix(*origin, "https://")) {
+		return errors.New("独立 HTTP 网页需要配置 HTTP 监听、HTTP 公开来源和桌面 HTTPS 来源")
 	}
 	service, err := application.New(store, domain.Policy{PublicHost: *publicHost, DomainSuffix: *domainSuffix, PortMin: *portMin, PortMax: *portMax, DeviceLimit: *deviceLimit, TunnelLimit: *tunnelLimit, HTTPPort: *httpPort})
 	if err != nil {
@@ -103,7 +129,7 @@ func run() error {
 	if *domainSuffix != "" {
 		publicHTTP = *httpListen
 	}
-	backend, err := engine.Start(engine.Config{AgentListen: *agentListen, PublicIP: *publicIP, HTTPListen: publicHTTP, TLS: transportTLS, Authenticate: store.DeviceIdentity})
+	backend, err := engine.Start(engine.Config{AgentListen: *agentListen, PublicIP: *publicIP, HTTPListen: publicHTTP, TLS: transportTLS, Authenticate: store.DeviceIdentity, RecordTraffic: store.RecordTraffic})
 	if err != nil {
 		return fmt.Errorf("启动穿透引擎失败：%w", err)
 	}
@@ -122,7 +148,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	handler, err := api.New(service, api.Config{Origin: *origin, SecureCookie: strings.HasPrefix(*origin, "https://"), WebDir: *webDir, ClientProfile: &clientProfile})
+	mainConfig := api.Config{Origin: *origin, SecureCookie: strings.HasPrefix(*origin, "https://"), WebDir: *webDir, ClientProfile: &clientProfile}
+	if *webHTTPOnly {
+		mainConfig.WebDir = ""
+		mainConfig.WebRedirect = *webHTTPOrigin
+	}
+	handler, err := api.New(service, mainConfig)
 	if err != nil {
 		return err
 	}
@@ -133,7 +164,7 @@ func run() error {
 	defer managementListener.Close()
 	server := &http.Server{Addr: *listen, Handler: handler, TLSConfig: managementTLS, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
 	defer server.Close()
-	plainServer, plainListener, err := plainManagement(service, *webHTTPListen, *webHTTPOrigin, *webDir, clientProfile)
+	plainServer, plainListener, err := plainManagement(service, *webHTTPListen, *webHTTPOrigin, api.Config{WebDir: *webDir, ClientProfile: &clientProfile, HTTPConsole: *webHTTPOnly})
 	if err != nil {
 		return err
 	}
@@ -143,6 +174,24 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// 长连接期间定期落盘；退出时先停止定时任务，最后由仓储保存剩余字节。
+	trafficDone := make(chan struct{})
+	go func() {
+		defer close(trafficDone)
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if err := store.FlushTraffic(ctx); err != nil && ctx.Err() == nil {
+					log.Printf("流量统计写入失败，将重试：%v", err)
+				}
+			}
+		}
+	}()
+	defer func() { stop(); <-trafficDone }()
 	// 两个入口各自校验公开来源，共享设备、隧道和数据库；任意入口退出都能完成停机。
 	done := make(chan error, 2)
 	go func() {

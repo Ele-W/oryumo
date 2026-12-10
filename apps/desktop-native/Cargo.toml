@@ -1,9 +1,10 @@
 [package]
 name = "oryumo-connect"
-version = "0.1.6"
+version = "0.1.13"
 edition = "2024"
 rust-version = "1.96"
 license = "GPL-3.0-only"
+repository = "https://github.com/Ele-W/oryumo"
 build = "build.rs"
 
 [dependencies]
@@ -15,7 +16,7 @@ slint = { version = "=1.19.1", default-features = false, features = [
 ] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_Controls", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 slint-build = "=1.19.1"

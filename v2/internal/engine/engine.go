@@ -27,7 +27,7 @@ type Engine interface {
 	Apply(context.Context, domain.Tunnel, bool) Result
 	Online(string) bool
 	StopTunnel(string)
-	DisconnectDevice(string)
+	DisconnectUnauthorizedDevice(string)
 }
 
 // Config 的监听地址只能由管理员配置，用户目标仅由 Agent 在设备侧访问。
@@ -37,6 +37,8 @@ type Config struct {
 	HTTPListen   string
 	TLS          *tls.Config
 	Authenticate func(context.Context, string) (string, error)
+	// 仅记录业务数据连接已成功读写的字节，不包含控制通道和 TLS 握手。
+	RecordTraffic func(domain.Tunnel, int, int)
 }
 
 // Reverse 使用独立控制连接和一次性数据票据；没有对服务器本地目标的直接拨号回退。
@@ -142,7 +144,11 @@ func (e *Reverse) handshake(c net.Conn) {
 	id, err := e.config.Authenticate(ctx, m.Token)
 	cancel()
 	if err != nil {
-		wire.Write(c, wire.Message{Error: "设备凭据无效或已撤销"})
+		// 已发布的 Agent 遇到明确的认证失败会永久退出。暂停时关闭握手，
+		// 让它沿用现有断线重试逻辑，恢复许可后可凭原身份重新连接。
+		if !errors.Is(err, domain.ErrDevicePaused) {
+			wire.Write(c, wire.Message{Error: "设备凭据无效或已撤销"})
+		}
 		c.Close()
 		return
 	}
@@ -217,14 +223,21 @@ func (e *Reverse) stopLocked(id string) {
 	}
 }
 
-// DisconnectDevice 接管、撤销或断线时停止该会话的所有隧道；旧会话不能删除新会话。
-func (e *Reverse) DisconnectDevice(id string) {
+// DisconnectUnauthorizedDevice 在会话切换锁内核对当前凭据，延迟到达的暂停或换钥操作
+// 只能断开仍然无权连接的会话，不能误断已经恢复或用新密钥接入的设备。
+func (e *Reverse) DisconnectUnauthorizedDevice(id string) {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
 	e.mu.Lock()
 	s := e.sessions[id]
 	e.mu.Unlock()
-	e.disconnectLocked(id, s)
+	if s != nil {
+		ctx, cancel := context.WithTimeout(e.ctx, 3*time.Second)
+		defer cancel()
+		if _, err := e.config.Authenticate(ctx, s.token); err != nil {
+			e.disconnectLocked(id, s)
+		}
+	}
 }
 func (e *Reverse) disconnectLocked(id string, expected *session) {
 	if expected == nil {
@@ -266,6 +279,11 @@ func (e *Reverse) Apply(ctx context.Context, t domain.Tunnel, allowed bool) Resu
 	old := e.routes[t.ID]
 	e.mu.Unlock()
 	previous := int64(0)
+	// 权限切换先关闭旧入口，目标失联也不得恢复公开连接。
+	if old != nil && old.config.Private != t.Private {
+		e.stopLocked(t.ID)
+		old = nil
+	}
 	if old != nil {
 		previous = old.config.Version
 	}
@@ -277,7 +295,7 @@ func (e *Reverse) Apply(ctx context.Context, t domain.Tunnel, allowed bool) Resu
 		return Result{State: "running", AppliedVersion: t.Version}
 	}
 	var listener net.Listener
-	if t.Protocol == "tcp" {
+	if !t.Private && t.Protocol == "tcp" {
 		e.mu.Lock()
 		listener = e.bindings[t.ID]
 		e.mu.Unlock()
@@ -295,7 +313,7 @@ func (e *Reverse) Apply(ctx context.Context, t domain.Tunnel, allowed bool) Resu
 				return Result{State: "apply_failed", AppliedVersion: previous, Error: "公开端口监听失败，可能已被其他程序占用"}
 			}
 		}
-	} else if t.Protocol != "http" || e.httpListener == nil {
+	} else if !t.Private && (t.Protocol != "http" || e.httpListener == nil) {
 		return Result{State: "apply_failed", AppliedVersion: previous, Error: "HTTP 入口未启动"}
 	}
 	result, err := s.call(ctx, wire.Message{Kind: "apply", TunnelID: t.ID, Version: t.Version, Target: t.Target, Enabled: true})

@@ -1,0 +1,31 @@
+import { Skin, Label, Note, Action } from "desktop-controls.slint";
+
+// 版本由当前发行包和实际检查结果提供，安装前显示将要重启的版本。
+export component UpdateSheet inherits FocusScope {
+    in property <string> version; in property <string> available-version;
+    in property <string> report; in property <bool> busy; in property <bool> preview;
+    callback action(string);
+    private property <bool> confirming;
+    init => { self.focus(); }
+    key-pressed(event) => {
+        if event.text == Key.Escape && !root.busy { root.action("back"); return accept; }
+        return reject;
+    }
+    Rectangle { background: Skin.overlay; TouchArea { } }
+    Rectangle {
+        width: 424px; height: content.preferred-height; x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
+        background: Skin.panel; border-radius: 15px; border-width: 1px; border-color: Skin.line;
+        content := VerticalLayout { padding: 22px; spacing: 13px;
+            Label { text: root.confirming ? "安装软件更新" : "软件更新"; font-size: 21px; font-weight: 650; }
+            Note { text: "Oryumo Connect  ·  v" + root.version; }
+            Text { text: root.confirming ? "将安装 v" + root.available-version + " 并重启客户端，后台连接会短暂中断。" : root.report;
+                font-size: 13px; color: Skin.secondary; wrap: word-wrap; }
+            HorizontalLayout { alignment: end; spacing: 8px; height: 34px;
+                Action { name: "关闭"; available: !root.busy; invoke => { root.action("back"); } }
+                if !root.preview && !root.confirming: Action { name: root.available-version.is-empty ? "重新检查" : "安装更新"; primary: true; available: !root.busy;
+                    invoke => { if root.available-version.is-empty { root.action("check-update"); } else { root.confirming = true; } } }
+                if root.confirming: Action { name: "确认安装并重启"; primary: true; available: !root.busy; invoke => { root.confirming = false; root.action("install-update"); } }
+            }
+        }
+    }
+}

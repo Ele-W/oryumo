@@ -1,0 +1,141 @@
+import { LineEdit, TextEdit, CheckBox, ScrollView } from "std-widgets.slint";
+import { ChoiceField } from "choice-field.slint";
+import { Skin, Label, Note, Action, Segment } from "desktop-controls.slint";
+
+// 这些值只属于当前窗口。连接切换、后台回执与表单编辑分别由同一控制器串行处理。
+export global Maintenance {
+    in-out property <int> tab;
+    in-out property <bool> from-tunnel;
+    in-out property <[string]> connections;
+    in-out property <int> connection-index;
+    in-out property <bool> busy;
+    in-out property <bool> ready;
+    in-out property <bool> existing;
+    in-out property <bool> bound;
+    in-out property <bool> mismatch;
+    in-out property <bool> running;
+    in-out property <string> status;
+    in-out property <string> server;
+    in-out property <string> bridge;
+    in-out property <string> ca;
+    in-out property <bool> loopback;
+    in-out property <string> key;
+    in-out property <string> confirm;
+    in-out property <string> report;
+    in-out property <[string]> targets;
+    in-out property <int> target-index;
+    in-out property <[string]> logs;
+    in-out property <string> log-error;
+    in-out property <string> notice;
+    callback dispatch(string);
+}
+
+// 三类维护操作共享连接选择器；更换连接后各页面均指向同一设备身份。
+export component MaintenanceSheet inherits FocusScope {
+    callback back();
+    private property <bool> editable: Maintenance.ready && !Maintenance.busy && !Maintenance.bound;
+    private property <bool> advanced;
+    init => { self.focus(); }
+    key-pressed(e) => {
+        if e.text == Key.Escape && !Maintenance.busy {
+            if !Maintenance.confirm.is-empty { Maintenance.confirm = ""; } else { root.back(); }
+            return accept;
+        }
+        return reject;
+    }
+    Rectangle { background: Skin.overlay; TouchArea { } }
+    Rectangle {
+        width: min(648px, parent.width - 48px); height: min(554px, parent.height - 32px);
+        x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
+        background: Skin.surface; border-color: Skin.line; border-width: 1px; border-radius: 16px;
+        VerticalLayout { padding: 22px; spacing: 12px;
+            HorizontalLayout { height: 34px; spacing: 12px;
+                Label { text: "连接维护"; font-size: 22px; font-weight: 650; horizontal-stretch: 1; }
+                Note { text: "本机连接"; }
+                ChoiceField { width: 250px; model: Maintenance.connections; current-index <=> Maintenance.connection-index;
+                    enabled: Maintenance.ready && !Maintenance.busy && Maintenance.confirm.is-empty; accessible-label: "选择本机连接";
+                    selected(_) => { root.advanced = false; Maintenance.dispatch("select"); } }
+            }
+            HorizontalLayout { height: 32px; spacing: 12px;
+                Rectangle { width: tabs.preferred-width; border-radius: 9px; background: Skin.hover;
+                    tabs := HorizontalLayout { padding: 3px; spacing: 3px;
+                        for label[i] in ["配置", "诊断", "日志"]: Segment {
+                            name: label; chosen: Maintenance.tab == i; available: Maintenance.ready && !Maintenance.busy && Maintenance.confirm.is-empty;
+                            invoke => { Maintenance.tab = i; Maintenance.notice = ""; if i == 2 { Maintenance.dispatch("logs"); } }
+                        }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Note { text: Maintenance.busy ? "正在处理…" : Maintenance.status; }
+            }
+            Rectangle { height: 1px; background: Skin.line; }
+            ScrollView { horizontal-scrollbar-policy: always-off; enabled: Maintenance.confirm.is-empty;
+                VerticalLayout { spacing: 10px; padding-right: 8px; alignment: start;
+                    // 已绑定的公开地址和 CA 只读，避免把设备身份错误地转移至另一台服务端。
+                    if Maintenance.tab == 0: VerticalLayout { spacing: 8px;
+                        Label { text: "管理地址"; }
+                        LineEdit { text <=> Maintenance.server; enabled: root.editable; placeholder-text: "https://"; accessible-label: "连接管理地址"; }
+                        Label { text: "Agent 通道"; }
+                        LineEdit { text <=> Maintenance.bridge; enabled: root.editable; placeholder-text: "主机:端口"; accessible-label: "Agent 通道"; }
+                        HorizontalLayout { spacing: 6px; height: 32px;
+                            Action { name: root.advanced ? "收起高级选项" : "高级选项"; quiet: true; available: !Maintenance.busy; invoke => { root.advanced = !root.advanced; } }
+                            Rectangle { horizontal-stretch: 1; }
+                            Action { name: "导入配置"; available: !Maintenance.busy; invoke => { Maintenance.dispatch("import"); } }
+                            if !Maintenance.bound: Action { name: "保存配置"; primary: true; available: root.editable && !Maintenance.server.is-empty && !Maintenance.bridge.is-empty;
+                                invoke => { Maintenance.dispatch("save"); } }
+                        }
+                        if root.advanced: VerticalLayout { spacing: 6px;
+                            Label { text: "私有 CA 证书（可选）"; }
+                            TextEdit { height: 65px; text <=> Maintenance.ca; read-only: !root.editable; accessible-label: "私有 CA 证书"; }
+                            CheckBox { text: "允许回环地址使用明文 Agent 通道"; checked <=> Maintenance.loopback; enabled: root.editable; }
+                        }
+                        if !Maintenance.bound: HorizontalLayout { spacing: 8px; height: 34px;
+                            LineEdit { text <=> Maintenance.key; input-type: password; enabled: root.editable; accessible-label: "一次性设备密钥"; placeholder-text: "一次性设备密钥"; }
+                            Action { name: "接入设备"; available: root.editable && !Maintenance.key.is-empty && !Maintenance.server.is-empty && !Maintenance.bridge.is-empty; invoke => { Maintenance.dispatch("enroll"); } }
+                        }
+                        if Maintenance.existing: HorizontalLayout { height: 34px; spacing: 8px;
+                            if Maintenance.bound && !Maintenance.mismatch: Action { name: Maintenance.running ? "暂停本机连接" : "恢复本机连接"; available: !Maintenance.busy; invoke => { Maintenance.dispatch("toggle"); } }
+                            Rectangle { horizontal-stretch: 1; }
+                            Action { name: "移除本机配置"; destructive: true; quiet: true; available: !Maintenance.busy; invoke => { Maintenance.confirm = "remove"; } }
+                        }
+                    }
+                    // 报告来自选中连接的 Agent，长结果可在当前面板滚动和复制。
+                    if Maintenance.tab == 1: VerticalLayout { spacing: 12px;
+                        ChoiceField { model: Maintenance.targets; current-index <=> Maintenance.target-index;
+                            enabled: !Maintenance.busy && Maintenance.targets.length > 1; accessible-label: "诊断范围"; }
+                        HorizontalLayout { spacing: 8px; height: 34px;
+                            Label { text: "连接检查"; font-size: 16px; font-weight: 600; horizontal-stretch: 1; }
+                            Action { name: "复制报告"; available: !Maintenance.busy && !Maintenance.report.is-empty; invoke => { Maintenance.dispatch("copy"); } }
+                            Action { name: "运行诊断"; primary: true; available: !Maintenance.busy && !Maintenance.mismatch; invoke => { Maintenance.dispatch("diagnose"); } }
+                        }
+                        Text { text: Maintenance.report.is-empty ? "检查本机到管理地址、Agent 通道及设备侧目标的连接。" : Maintenance.report; font-size: 13px; color: Skin.secondary; wrap: word-wrap; }
+                    }
+                    // 日志展示本机后台的实际输出，区分无记录与连接查询失败。
+                    if Maintenance.tab == 2: VerticalLayout { spacing: 10px;
+                        HorizontalLayout { height: 34px;
+                            Label { text: "本机连接日志"; font-size: 16px; font-weight: 600; horizontal-stretch: 1; }
+                            Action { name: "刷新日志"; available: !Maintenance.busy; invoke => { Maintenance.dispatch("logs"); } }
+                        }
+                        if !Maintenance.log-error.is-empty: Text { text: Maintenance.log-error; color: Skin.warning; wrap: word-wrap; }
+                        if Maintenance.logs.length == 0 && Maintenance.log-error.is-empty: Note { text: Maintenance.existing ? "当前连接暂无日志。" : "选择已保存的本机连接后可查看日志。"; }
+                        for line in Maintenance.logs: Text { text: line; font-size: 13px; color: Skin.secondary; wrap: word-wrap; }
+                    }
+                }
+            }
+            if !Maintenance.notice.is-empty: Text { text: Maintenance.notice; wrap: word-wrap; font-size: 12px; color: Skin.secondary; }
+            if !Maintenance.confirm.is-empty: VerticalLayout { spacing: 6px;
+                Text { text: Maintenance.confirm == "remove" ? "移除所选配置将停止其本机连接并清除该身份。重新接入需要设备密钥。" : "这台电脑的所有后台连接将停止，随后退出工作台。"; color: Skin.ink; wrap: word-wrap; }
+                HorizontalLayout { alignment: end; spacing: 8px; height: 34px;
+                    Action { name: "取消"; available: true; invoke => { Maintenance.confirm = ""; } }
+                    Action { name: "确认操作"; destructive: true; available: true; invoke => { Maintenance.dispatch(Maintenance.confirm); } }
+                }
+            }
+            if Maintenance.confirm.is-empty: HorizontalLayout { spacing: 8px; height: 34px;
+                if Maintenance.tab == 0 && root.advanced: Action { name: "停止全部并退出"; quiet: true; destructive: true; available: !Maintenance.busy; invoke => { Maintenance.confirm = "stop-all"; } }
+                if !Maintenance.ready && !Maintenance.busy: Action { name: "重新读取"; available: true; invoke => { Maintenance.dispatch("reload"); } }
+                Rectangle { horizontal-stretch: 1; }
+                Action { name: Maintenance.from-tunnel ? "返回隧道" : "返回设置"; available: !Maintenance.busy; invoke => { root.back(); } }
+            }
+        }
+    }
+}

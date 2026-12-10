@@ -86,6 +86,24 @@ type trackedConn struct {
 	once  sync.Once
 }
 
+// Read 统计设备返回给访问者的下载字节，包含同时返回 EOF 时已经读出的数据。
+func (c *trackedConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if record := c.route.engine.config.RecordTraffic; record != nil && n > 0 {
+		record(c.route.config, 0, n)
+	}
+	return n, err
+}
+
+// Write 统计实际送往设备的上传字节。公开 TCP、HTTP 及私密连接共用此处。
+func (c *trackedConn) Write(p []byte) (int, error) {
+	n, err := c.Conn.Write(p)
+	if record := c.route.engine.config.RecordTraffic; record != nil && n > 0 {
+		record(c.route.config, n, 0)
+	}
+	return n, err
+}
+
 func (c *trackedConn) Close() error {
 	err := c.Conn.Close()
 	c.once.Do(func() { c.route.untrack(c.Conn) })
@@ -180,7 +198,7 @@ func (e *Reverse) acceptPublic(id string, l net.Listener) {
 		e.mu.Lock()
 		r := e.routes[id]
 		e.mu.Unlock()
-		if r == nil || !r.track(c) {
+		if r == nil || r.config.Private || !r.track(c) {
 			c.Close()
 			continue
 		}
@@ -207,7 +225,7 @@ func (e *Reverse) serveHTTP(w http.ResponseWriter, request *http.Request) {
 	e.mu.Lock()
 	var found *route
 	for _, r := range e.routes {
-		if r.config.Protocol == "http" && r.config.PublicEndpoint == host {
+		if !r.config.Private && r.config.Protocol == "http" && r.config.PublicEndpoint == host {
 			found = r
 			break
 		}

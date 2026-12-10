@@ -13,6 +13,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import threading
 import time
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -160,6 +161,101 @@ def inno_compiler():
     raise FileNotFoundError("Inno Setup 6 is required to build the Windows installer.")
 
 
+def check_locked_upgrade(setup, installed, switches, language, payload):
+    """在临时安装中锁住第二个文件，验证安装器在写入第一个文件前就停止，释放后可原地重试。"""
+    client = installed / "oryumo-connect.exe"
+    agent = installed / "oryumo-agent.exe"
+    # 只改验收副本，通过不同的摘要判断安装器是否已提前覆盖客户端。
+    with client.open("ab") as executable:
+        executable.write(b"Oryumo installer regression test")
+    before = {name: sha256(installed / name) for name in WINDOWS_FILES}
+    arguments = [setup, "/SP-", *switches, "/NOICONS", f"/LANG={language}", f"/DIR={installed}"]
+    # Windows 的普通文件读取句柄不共享删除权限，与仍被占用的后台文件有相同的替换限制。
+    with agent.open("rb"):
+        blocked = subprocess.run(arguments, timeout=90)
+    if blocked.returncode != 7 or any(sha256(installed / name) != value for name, value in before.items()):
+        raise ValueError("后台文件被占用时，安装器应在复制任何文件之前停止。")
+    # 模拟进程已退出但扫描句柄尚未释放，安装器应等待短暂占用结束后自行继续。
+    held = agent.open("rb")
+    release = threading.Timer(4, held.close)
+    release.start()
+    try:
+        run(*arguments, timeout=90)
+    finally:
+        release.cancel()
+        release.join()
+        held.close()
+    if any(sha256(installed / name) != sha256(payload / name) for name in WINDOWS_FILES):
+        raise ValueError("解除占用后，重试安装没有完整替换程序文件。")
+
+
+def wait_windows_agent(executable, state, process):
+    """通过真实桥接的存在性查询确认隔离后台已就绪，不接触用户现有的数据目录。"""
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise ValueError("安装器回归验收使用的隔离后台提前退出。")
+        boot = run(executable, "-desktop-bridge", "-state-dir", state,
+                   input='{"operation":"boot"}\n', text=True, encoding="utf-8",
+                   capture_output=True, timeout=15,
+                   creationflags=subprocess.CREATE_NO_WINDOW)
+        if json.loads(boot.stdout).get("value", {}).get("background_available"):
+            return
+        time.sleep(0.05)
+    raise ValueError("安装器回归验收使用的隔离后台未就绪。")
+
+
+def check_running_upgrade(setup, installed, switches, language, payload, work):
+    """验证自动结束目标目录进程、禁止结束参数、其他安装隔离及配置保留。"""
+    agent = installed / "oryumo-agent.exe"
+    client = installed / "oryumo-connect.exe"
+    other = work / "other-install"
+    other.mkdir()
+    shutil.copy2(agent, other / agent.name)
+    # 用同一个无窗口后台模拟残留客户端，覆盖任务管理器里看不到窗口的客户端进程。
+    shutil.copy2(agent, client)
+    specifications = [(agent, "target-one"), (agent, "target-two"),
+                      (client, "target-client"), (other / agent.name, "other-install")]
+    processes = []
+    markers = []
+    try:
+        for executable, name in specifications:
+            state = work / f"OryumoConnect-{name}"
+            process = subprocess.Popen(
+                [executable, "-desktop-service", "-desktop-paused", "-state-dir", state],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                creationflags=subprocess.CREATE_NO_WINDOW)
+            processes.append(process)
+            wait_windows_agent(executable, state, process)
+            # 哨兵文件模拟用户配置，自动停止不能变成重置或清理用户数据。
+            marker = state / "installer-keep.txt"
+            marker.write_text(name, encoding="utf-8")
+            markers.append((marker, name))
+        before = {name: sha256(installed / name) for name in WINDOWS_FILES}
+        arguments = [setup, "/SP-", *switches, "/NOICONS", f"/LANG={language}", f"/DIR={installed}"]
+        blocked = subprocess.run([*arguments, "/NOCLOSEAPPLICATIONS"], timeout=90)
+        if (blocked.returncode != 7 or any(process.poll() is not None for process in processes)
+                or any(sha256(installed / name) != value for name, value in before.items())):
+            raise ValueError("禁止关闭应用时，安装器应保留所有进程和原始文件。")
+        run(*arguments, f"/LOG={work / 'running-upgrade.log'}", timeout=90)
+        for process in processes[:-1]:
+            process.wait(timeout=5)
+        if processes[-1].poll() is not None:
+            raise ValueError("覆盖安装误停了其他目录中的同名 Agent。")
+        wait_windows_agent(specifications[-1][0], work / "OryumoConnect-other-install", processes[-1])
+        if any(sha256(installed / name) != sha256(payload / name) for name in WINDOWS_FILES):
+            raise ValueError("自动停止对应进程后，安装器没有完整替换所有程序文件。")
+        if any(marker.read_text(encoding="utf-8") != value for marker, value in markers):
+            raise ValueError("覆盖安装修改了隔离数据目录中的用户文件。")
+    finally:
+        # 仅回收本函数直接创建的进程，不按名称查杀，也不访问已有安装。
+        for process in processes:
+            if process.poll() is None:
+                process.kill()
+            process.wait(timeout=10)
+    print("自动停止目标进程、禁止关闭参数、其他安装隔离及用户配置保留验证通过。")
+
+
 def smoke_windows(setup, payload, work, version, language):
     """在独立目录验证指定语言、安装载荷和卸载后的用户文件。"""
     installed = work / "installed"
@@ -184,6 +280,10 @@ def smoke_windows(setup, payload, work, version, language):
         if json.loads(boot.stdout)["value"]["version"] != version:
             raise ValueError("Installed Agent did not report the expected version.")
         (installed / "user.txt").write_text("keep", encoding="utf-8")
+        if language == "chinesesimplified":
+            # 占用处理与语言无关，用中文安装流程覆盖一次即可。
+            check_locked_upgrade(setup, installed, switches, language, payload)
+            check_running_upgrade(setup, installed, switches, language, payload, work)
     finally:
         run(uninstaller, *switches, timeout=90)
     deadline = time.monotonic() + 10

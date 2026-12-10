@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -102,6 +103,11 @@ func CallContext(ctx context.Context, client *http.Client, p Profile, proof Proo
 	if err != nil {
 		return Response{}, errors.New("请求参数无效")
 	}
+	if path == "/auth/login" {
+		// 使用兼容旧服务端的请求头标注登录电脑，仅作为会话标签。
+		host, _ := os.Hostname()
+		r.Header.Set("X-Oryumo-Desktop", url.QueryEscape(host))
+	}
 	if body != "" {
 		r.Header.Set("Content-Type", "application/json")
 	}
@@ -189,7 +195,14 @@ func Allowed(method, path string) bool {
 	if strings.ContainsAny(path, "?#%\\") {
 		return false
 	}
-	if method == "GET" && (path == "/session" || path == "/devices" || path == "/tunnels" || path == "/activity") {
+	// 只开放个人收藏的读取及单条资源的修改，不扩大代理可访问的地址范围。
+	if method == "GET" && (path == "/logins" || path == "/traffic") || method == "DELETE" && loginPath.MatchString(path) || method == "PUT" && privacyPath.MatchString(path) {
+		return true
+	}
+	if method == "PATCH" && favoritePath.MatchString(path) {
+		return true
+	}
+	if method == "GET" && (path == "/session" || path == "/devices" || path == "/tunnels" || path == "/activity" || path == "/favorites") {
 		return true
 	}
 	if method == "POST" && (path == "/tunnels" || path == "/devices" || path == "/auth/logout") {
@@ -199,14 +212,23 @@ func Allowed(method, path string) bool {
 		return true
 	}
 	if tunnelPath.MatchString(path) {
-		return method == "GET" || (method == "PATCH" && !strings.HasSuffix(path, "/revisions"))
+		return method == "GET" || ((method == "PATCH" || method == "DELETE") && !strings.HasSuffix(path, "/revisions"))
+	}
+	if method == "PATCH" && deviceResourcePath.MatchString(path) {
+		return true
 	}
 	return method == "POST" && devicePath.MatchString(path)
 }
 
+// 私密资源与登录会话使用独立的标识白名单。
+var privateTunnelID = regexp.MustCompile(`^[a-f0-9]{64}$`)
+var loginPath = regexp.MustCompile(`^/logins/[a-f0-9]{32}$`)
+var privacyPath = regexp.MustCompile(`^/(devices|tunnels)/[a-f0-9]{64}/privacy$`)
+var favoritePath = regexp.MustCompile(`^/tunnels/[a-f0-9]{64}/favorite$`)
 var tunnelPath = regexp.MustCompile(`^/tunnels/[a-f0-9]{64}(/revisions)?$`)
 var devicePath = regexp.MustCompile(`^/devices/[a-f0-9]{64}/(revoke|enrollment)$`)
 var deviceWorkspacePath = regexp.MustCompile(`^/devices/[a-f0-9]{64}/tunnels$`)
+var deviceResourcePath = regexp.MustCompile(`^/devices/[a-f0-9]{64}$`)
 
 // Request 始终使用登录后固定的账户范围，认证失败时丢弃该内存客户端。
 func (c *Client) Request(method, path, body string) (Response, error) {

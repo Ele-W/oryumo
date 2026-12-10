@@ -2,6 +2,7 @@
 package desktop
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Ele-W/oryumo/v2/internal/clientconfig"
 	"github.com/Ele-W/oryumo/v2/internal/desktopnet"
 	"github.com/Ele-W/oryumo/v2/internal/domain"
 	"github.com/Ele-W/oryumo/v2/internal/localagent"
@@ -19,9 +21,13 @@ import (
 
 // App 对外绑定的方法不返回用户 Cookie、设备令牌或本机原始日志文件。
 type App struct {
-	mu               sync.Mutex
-	dir              string
-	client           *desktopnet.Client
+	mu     sync.Mutex
+	dir    string
+	client *desktopnet.Client
+	// 用于精确删除本窗口保存的登录，不影响其他服务器的设备凭据。
+	remembered []byte
+	// 本机访问入口随当前办公账号的退出或切换一并关闭。
+	privatePorts     map[string]*localAccess
 	settings         desktopnet.Profile
 	launch           func() error
 	quit             func()
@@ -71,6 +77,11 @@ func (a *App) Boot() BootInfo {
 
 // Login 使用原生内存 CookieJar，网络失败时不会覆盖已经存在的后台绑定。
 func (a *App) Login(profile desktopnet.Profile, username, password string) (desktopnet.Response, error) {
+	return a.login(profile, username, password, true, false)
+}
+
+// 新工作台的账户来源与设备绑定独立，登录其他管理端不能覆盖已有 Agent 的连接参数。
+func (a *App) login(profile desktopnet.Profile, username, password string, saveDeviceProfile, remember bool) (desktopnet.Response, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.clearClient()
@@ -78,7 +89,11 @@ func (a *App) Login(profile desktopnet.Profile, username, password string) (desk
 	if err != nil {
 		return desktopnet.Response{}, err
 	}
-	payload, _ := json.Marshal(map[string]string{"username": username, "password": password})
+	input := map[string]any{"username": username, "password": password}
+	if remember {
+		input["remember"] = true
+	}
+	payload, _ := json.Marshal(input)
 	res, err := desktopnet.Call(client.HTTP, client.Profile, desktopnet.Proof{}, "POST", "/auth/login", string(payload), "")
 	if err != nil {
 		return res, err
@@ -93,14 +108,40 @@ func (a *App) Login(profile desktopnet.Profile, username, password string) (desk
 		return identity, err
 	}
 	var session struct {
-		User domain.User `json:"user"`
+		User         domain.User `json:"user"`
+		Capabilities struct {
+			Remember bool `json:"desktop_remember"`
+		} `json:"capabilities"`
 	}
 	if identity.Status != 200 || json.Unmarshal([]byte(identity.Body), &session) != nil || session.User.ID == "" {
 		client.HTTP.CloseIdleConnections()
 		return identity, errors.New("服务器没有确认当前登录账户")
 	}
 	client.Account = session.User.ID
+	if session.User.MustChange || (remember && !session.Capabilities.Remember) {
+		client.Request("POST", "/auth/logout", "")
+		client.HTTP.CloseIdleConnections()
+		if session.User.MustChange {
+			return identity, errors.New("请先在 Web 控制台修改初始密码，再登录客户端")
+		}
+		return identity, errors.New("此服务端不支持桌面记住登录，请取消勾选或升级服务端")
+	}
+	if !saveDeviceProfile {
+		if remember {
+			err = a.saveRemembered(client)
+		} else {
+			err = localagent.ForgetLogin(a.dir, nil)
+		}
+		if err != nil {
+			client.Request("POST", "/auth/logout", "")
+			client.HTTP.CloseIdleConnections()
+			return identity, err
+		}
+	}
 	a.client = client
+	if !saveDeviceProfile {
+		return identity, nil
+	}
 	a.settings = client.Profile
 	if err = os.MkdirAll(a.dir, 0700); err == nil {
 		b, _ := json.Marshal(a.settings)
@@ -118,6 +159,9 @@ func (a *App) Request(method, path, body string) (desktopnet.Response, error) {
 	}
 	res, err := a.client.Request(method, path, body)
 	if res.Status == 401 {
+		if a.remembered != nil {
+			_ = localagent.ForgetLogin(a.dir, a.remembered)
+		}
 		a.clearClient()
 	}
 	return res, err
@@ -127,6 +171,11 @@ func (a *App) Request(method, path, body string) (desktopnet.Response, error) {
 func (a *App) Logout() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.remembered != nil {
+		if err := localagent.ForgetLogin(a.dir, a.remembered); err != nil {
+			return err
+		}
+	}
 	if a.client == nil {
 		return nil
 	}
@@ -159,6 +208,11 @@ func (a *App) Local(operation string) (localagent.Status, error) {
 
 // BindDevice 使用当前会话创建设备，再交给后台兑换；失败时撤销本次新建记录以释放配额。
 func (a *App) BindDevice(name string) (localagent.Status, error) {
+	return a.bindDevice(name, false)
+}
+
+// 个人工作台通过账户创建设备，再以设备密钥身份登记；退出账户后仍可查看本机连接。
+func (a *App) bindDevice(name string, deviceKey bool) (localagent.Status, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.client == nil {
@@ -190,13 +244,32 @@ func (a *App) BindDevice(name string) (localagent.Status, error) {
 		return status, errors.New("无法创建设备，请检查名称和配额")
 	}
 	var created struct {
-		Device domain.Device `json:"device"`
-		Code   string        `json:"enrollment_code"`
+		Device domain.Device   `json:"device"`
+		Code   string          `json:"enrollment_code"`
+		Config json.RawMessage `json:"client_config"`
 	}
 	if json.Unmarshal([]byte(res.Body), &created) != nil {
 		return status, errors.New("设备响应无效")
 	}
-	status, err = a.call("bind", created.Code)
+	if deviceKey {
+		// 只接受当前管理来源签发的配置，通道可采用管理员配置的非默认端口。
+		profile := a.client.Profile
+		if len(created.Config) != 0 {
+			var config clientconfig.Config
+			config, err = clientconfig.Parse(bytes.NewReader(created.Config))
+			if err == nil && (config.Profile.Server != profile.Server || config.EnrollmentCode != created.Code) {
+				err = errors.New("服务端返回的接入配置与当前账户来源不匹配")
+			}
+			if err == nil {
+				profile = config.Profile
+			}
+		}
+		if err == nil {
+			status, err = a.keyCall("bind", profile, created.Code, false)
+		}
+	} else {
+		status, err = a.call("bind", created.Code)
+	}
 	if err != nil {
 		a.client.Request("POST", "/devices/"+created.Device.ID+"/revoke", "")
 	}
@@ -241,6 +314,12 @@ func (a *App) CloseWindow() {
 // ShutdownWindow 只清除内存登录上下文，不撤销设备或终止后台进程。
 func (a *App) ShutdownWindow() { a.mu.Lock(); defer a.mu.Unlock(); a.clearClient() }
 func (a *App) clearClient() {
+	clear(a.remembered)
+	a.remembered = nil
+	for _, entry := range a.privatePorts {
+		entry.close()
+	}
+	a.privatePorts = nil
 	if a.client != nil {
 		a.client.HTTP.CloseIdleConnections()
 	}

@@ -12,46 +12,28 @@ type RuntimeItem struct {
 	Allowed bool
 }
 
-// RuntimeItems 统一推导账户、设备和凭据有效性，停用账户的既有连接同样会被回收。
+// RuntimeItems 同一次查询读取隧道及所属设备的许可，避免设备删除期间读到半份快照。
+// 撤销或停用账户会强制停止隧道；临时暂停或待登记由控制会话的离线状态反映。
 func (s *Store) RuntimeItems(ctx context.Context) ([]RuntimeItem, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,owner_user_id FROM tunnels ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+tunnelColumns+`,owner_user_id,
+		EXISTS(SELECT 1 FROM devices d JOIN users u ON u.id=d.owner_user_id
+			WHERE d.id=tunnels.device_id AND d.owner_user_id=tunnels.owner_user_id AND d.status!='revoked' AND u.active=1)
+		FROM tunnels ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
 	list := []RuntimeItem{}
 	for rows.Next() {
 		var item RuntimeItem
-		if err = rows.Scan(&item.Tunnel.ID, &item.Owner); err != nil {
-			rows.Close()
+		item.Tunnel, err = scanTunnel(rows, &item.Owner, &item.Allowed)
+		if err != nil {
 			return nil, err
 		}
+		item.Tunnel.TrafficOwner = item.Owner
 		list = append(list, item)
 	}
-	rowErr := rows.Err()
-	rows.Close()
-	if rowErr != nil {
-		return nil, rowErr
-	}
-	for i := range list {
-		item := &list[i]
-		item.Tunnel, err = s.Tunnel(ctx, item.Owner, item.Tunnel.ID)
-		if err != nil {
-			return nil, err
-		}
-		err = s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM devices d JOIN users u ON u.id=d.owner_user_id JOIN device_credentials c ON c.device_id=d.id WHERE d.id=? AND d.owner_user_id=? AND d.status='registered' AND u.active=1)`, item.Tunnel.DeviceID, item.Owner).Scan(&item.Allowed)
-		if err != nil {
-			return nil, err
-		}
-		// 尚未登记的设备应显示等待上线，只有撤销或停用才作强制终止。
-		if !item.Allowed {
-			var invalid bool
-			if err = s.db.QueryRowContext(ctx, `SELECT d.status='revoked' OR u.active=0 FROM devices d JOIN users u ON u.id=d.owner_user_id WHERE d.id=? AND d.owner_user_id=?`, item.Tunnel.DeviceID, item.Owner).Scan(&invalid); err != nil {
-				return nil, err
-			}
-			item.Allowed = !invalid
-		}
-	}
-	return list, nil
+	return list, rows.Err()
 }
 
 // RecordRuntime 用当前期望版本做条件写入，过期回执不能把暂停或更新覆盖成运行中。

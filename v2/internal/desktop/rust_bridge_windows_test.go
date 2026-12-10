@@ -12,6 +12,32 @@ import (
 	"github.com/Ele-W/oryumo/v2/internal/localagent"
 )
 
+// TestMaintenanceConnectionSources 验证直接接入的根身份和独立导入配置共存时，维护页分别拿到正确的设备与地址。
+func TestMaintenanceConnectionSources(t *testing.T) {
+	profile, code, device, _ := keyServerFixture(t)
+	otherProfile, otherCode, otherDevice, _ := keyServerFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	dir := filepath.Join(t.TempDir(), "OryumoConnect-maintenance")
+	hub := New(dir, func() error { go localagent.Run(ctx, dir); return nil })
+	ConfigureServerLauncher(hub, func(path string) error { go localagent.Run(ctx, path); return nil })
+	if _, err := hub.ConnectWithKey(profile, code); err != nil {
+		t.Fatal(err)
+	}
+	other, err := hub.AddServer("第二条连接", otherProfile, otherCode)
+	if err != nil || other.Error != "" {
+		t.Fatal("独立连接接入失败", err, other.Error)
+	}
+	records, err := hub.maintenanceConnections()
+	if err != nil || len(records) != 2 {
+		t.Fatal("维护连接清单不完整", err, len(records))
+	}
+	if records[0].ID != "@local" || records[0].Profile != profile || records[0].Status.DeviceID != device ||
+		records[1].ID != other.ID || records[1].Profile != otherProfile || records[1].Status.DeviceID != otherDevice {
+		t.Fatal("维护连接的身份或地址串用")
+	}
+}
+
 // TestRustBridgeKeyWorkspace 验证 Rust 使用的 JSON 动作能连接两台真实服务，并按选中设备读取工作台。
 func TestRustBridgeKeyWorkspace(t *testing.T) {
 	profileA, codeA, deviceA, backendA := keyServerFixture(t)

@@ -15,6 +15,7 @@ pub fn parse_hex(value: &str) -> Option<u32> {
 }
 
 /// 将色盘坐标转换为 RGB；色相首尾相接，拖动边缘时饱和度和明度限制在有效范围。
+#[cfg(test)]
 pub fn hsv_to_rgb(hue: f32, saturation: f32, value: f32) -> u32 {
     let hue = hue.rem_euclid(360.0) / 60.0;
     let saturation = saturation.clamp(0.0, 1.0);
@@ -34,6 +35,7 @@ pub fn hsv_to_rgb(hue: f32, saturation: f32, value: f32) -> u32 {
 }
 
 /// 从已保存或手输的 RGB 还原色盘位置；灰色没有唯一色相，使用零作为稳定默认值。
+#[cfg(test)]
 pub fn rgb_to_hsv(color: u32) -> (f32, f32, f32) {
     let red = ((color >> 16) & 255) as f32 / 255.0;
     let green = ((color >> 8) & 255) as f32 / 255.0;

@@ -3,8 +3,14 @@
 mod application;
 mod bridge;
 mod colors;
+mod maintenance;
+mod personal;
+mod personal_appearance;
+mod personal_data;
+mod personal_worker;
 mod state;
-mod window_frame;
+#[cfg(windows)]
+mod workspace_caption;
 
 #[cfg(test)]
 mod tests;

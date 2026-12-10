@@ -1,0 +1,107 @@
+import { LineEdit, ComboBox, Spinner } from "std-widgets.slint";
+import { Skin, Label, Note, Action, Avatar } from "desktop-controls.slint";
+
+// 标签与输入用固定的左边界对齐，校验失败时保留当前输入。
+component Field inherits HorizontalLayout {
+    in property <string> label;
+    height: 34px; spacing: 12px;
+    Label { text: root.label; width: 85px; color: Skin.secondary; }
+    @children
+}
+
+// 单个表单浮在原窗口之上，操作设备始终可见。取消、提交及报告关闭均复用原控制器。
+export component TaskSheet inherits FocusScope {
+    in property <string> mode;
+    in property <string> owner;
+    in property <string> tunnel;
+    in property <string> report;
+    in property <string> error;
+    in property <bool> choose-device;
+    in property <[string]> options;
+    in-out property <int> device;
+    in-out property <int> kind;
+    in-out property <string> field-name;
+    in-out property <string> target;
+    in-out property <string> port;
+    in property <string> account-summary;
+    // 原型设置直接控制当前工作台使用的隧道视图。
+    in-out property <bool> card-view;
+    callback session-action(string);
+    private property <bool> account-task: mode == "login" || mode == "sync" || mode == "account";
+    private property <string> account-title: mode == "account" ? "个人账户" : mode == "sync" ? "正在同步" : "登录并同步";
+    callback dismiss(); callback submit(); callback remove(); callback change-kind(int);
+    private property <bool> editing: mode == "new" || mode == "edit";
+    private property <bool> is-form: editing || mode == "device" || mode == "rename";
+    private property <string> heading: mode == "settings" ? "偏好设置" : mode == "new" ? "新建隧道" : mode == "edit" ? "编辑隧道" : mode == "device" ? "接入设备" : mode == "rename" ? "重命名设备" : mode == "open" ? "连接预览" : mode == "delete" ? "删除隧道" : "连接诊断";
+    init => { self.focus(); }
+    key-pressed(e) => {
+        if e.text == Key.Escape { root.dismiss(); return accept; }
+        return reject;
+    }
+    Rectangle { background: #1c2c4055; TouchArea { } }
+    card := Rectangle {
+        width: 482px; height: contents.preferred-height;
+        x: (parent.width - self.width)/2; y: max(12px, (parent.height - self.height)*0.38);
+        background: #fbfafc; border-radius: 19px; border-width: 1px; border-color: #d3dbe3;
+        drop-shadow-blur: 22px; drop-shadow-offset-y: 8px; drop-shadow-color: #10223940;
+        contents := VerticalLayout { padding: 24px; spacing: 15px;
+            // 账户登录沿用同一个弹层。访客无须填写真实凭证，完成后自动返回工作台。
+            if root.account-task: VerticalLayout { spacing: 17px;
+                Label { text: root.account-title; font-size: 24px; font-weight: 700; }
+                Text { text: root.mode == "account" ? "本机与账户中的设备、隧道已同步。" : root.mode == "sync" ? "正在合并本机隧道并读取账户设备…" : "登录后，本机隧道和其他设备会出现在同一工作台。"; wrap: word-wrap; font-size: 13px; color: Skin.secondary; }
+                Rectangle { height: 68px; background: white; border-radius: 11px; border-width: 1px; border-color: Skin.line;
+                    HorizontalLayout { padding-left: 14px; padding-right: 14px; spacing: 12px;
+                        Rectangle { width: 38px; Avatar { personal: true; size: 38px; y: (parent.height - self.height)/2; } }
+                        VerticalLayout { alignment: center; spacing: 3px; horizontal-stretch: 1;
+                            Label { text: "林工"; font-size: 15px; font-weight: 650; }
+                            Note { text: root.mode == "account" ? root.account-summary : "演示账户"; }
+                        }
+                        if root.mode == "sync": Rectangle { width: 24px; Spinner { y: (parent.height - self.height)/2; width: 22px; height: 22px; } }
+                    }
+                }
+            }
+            if !root.account-task: HorizontalLayout { height: 46px; spacing: 12px;
+                Rectangle { width: 42px; height: 42px; border-radius: 12px; background: #e9e3f2;
+                    Image { x: 10px; y: 10px; width: 22px; height: 22px;
+                        source: root.mode == "device" || root.mode == "rename" ? @image-url("../../ui/assets/icons/Monitor.svg") : @image-url("../../ui/assets/icons/Network.svg"); colorize: Skin.accent; }
+                }
+                VerticalLayout { alignment: center; spacing: 2px;
+                    Label { text: root.heading; font-size: 21px; font-weight: 700; }
+                    if root.mode != "settings": Note { text: root.is-form ? root.editing ? "配置设备与访问入口" : "个人工作空间" : root.owner + "  /  " + root.tunnel; font-size: 12px; }
+                }
+            }
+            if root.is-form: Rectangle {
+                background: white; border-color: Skin.line; border-width: 1px; border-radius: 12px;
+                height: fields.preferred-height;
+                fields := VerticalLayout { padding: 14px; spacing: 9px;
+                    if root.editing: Field { label: "所属设备";
+                        if root.choose-device: ComboBox { model: root.options; current-index <=> root.device; accessible-label: "所属设备"; }
+                        if !root.choose-device: Label { text: root.options[root.device]; font-weight: 650; }
+                    }
+                    Field { label: root.editing ? "隧道名称" : "设备名称";
+                        LineEdit { text <=> root.field-name; accessible-label: root.editing ? "隧道名称" : "设备名称"; placeholder-text: root.editing ? "例如：文件管理" : "例如：书房电脑"; accepted => { root.submit(); } }
+                    }
+                    if root.editing: Field { label: "用途";
+                        ComboBox { model: ["网页（TCP）","远程桌面","SSH 终端","自定义 TCP"]; current-index <=> root.kind; selected(v) => { root.change-kind(self.current-index); } accessible-label: "用途"; }
+                    }
+                    if root.editing: Rectangle { height: 1px; background: Skin.line; }
+                    if root.editing: Field { label: "目标地址"; LineEdit { text <=> root.target; accessible-label: "目标地址"; accepted => { root.submit(); } } }
+                    if root.editing: Field { label: "公开端口"; LineEdit { text <=> root.port; accessible-label: "公开端口"; placeholder-text: "留空自动分配"; accepted => { root.submit(); } } }
+                }
+            }
+            if root.editing: Note { text: "演示公开端口范围为 31000–31999，同一端口只能分给一条隧道。"; }
+            if root.mode == "device": Note { text: "接入后即可为这台演示设备创建第一条隧道。"; }
+            if root.mode == "settings": Field { label: "隧道视图"; ComboBox { model: ["列表", "卡片"]; current-index: root.card-view ? 1 : 0; accessible-label: "隧道视图"; selected(value) => { root.card-view = self.current-index == 1; } } }
+            if !root.is-form && !root.account-task && root.mode != "settings": Text { text: root.report; width: 430px; color: Skin.secondary; font-size: 14px; wrap: word-wrap; }
+            if !root.account-task && root.error != "": Text { text: root.error; width: 430px; wrap: word-wrap; color: #b43b43; font-size: 12px; }
+            HorizontalLayout { alignment: end; spacing: 8px; height: 34px;
+                Action { name: root.mode == "login" ? "继续使用本机" : root.mode == "sync" || root.is-form || root.mode == "delete" ? "取消" : "关闭"; available: true; invoke => { root.dismiss(); } }
+                if root.mode == "login": Action { name: "使用演示账户登录"; available: true; primary: true; invoke => { root.session-action("sign-in"); } }
+                if root.mode == "account": Action { name: "退出登录"; available: true; invoke => { root.session-action("sign-out"); } }
+                if root.is-form: Action { name: root.editing ? "保存隧道" : root.mode == "device" ? "模拟接入" : "保存设备名称"; primary: true; available: true; invoke => { root.submit(); } }
+                if root.mode == "delete": Action { name: "确认删除此隧道"; destructive: true; available: true; invoke => { root.remove(); } }
+            }
+        }
+    }
+}
+

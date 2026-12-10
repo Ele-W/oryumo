@@ -9,11 +9,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/Ele-W/oryumo/v2/internal/auth"
 	"github.com/Ele-W/oryumo/v2/internal/domain"
-	"golang.org/x/crypto/bcrypt"
 	"modernc.org/sqlite"
 )
 
@@ -23,8 +23,17 @@ var schema string
 //go:embed migration_v2.sql
 var migrationV2 string
 
-// Store 只持有数据库连接；旧版 Bridge 和全局文件模型不能进入本层。
-type Store struct{ db *sql.DB }
+// Store 管理账户数据，以及资源删除与运行快照之间的顺序。
+type Store struct {
+	db *sql.DB
+	// 删除与已读取的调和快照互斥，防止旧快照在释放端口后重新建立监听。
+	runtimeGate sync.RWMutex
+	generation  uint64
+	// 流量累加与数据库写入分用两把锁，转发时只执行内存加法。
+	trafficMu      sync.Mutex
+	flushMu        sync.Mutex
+	pendingTraffic map[trafficKey]ByteCount
+}
 
 // Open 使用单连接串行化写事务，确保配额检查与资源预留没有并发间隙。
 func Open(path string) (*Store, error) {
@@ -55,7 +64,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	if version > 2 {
+	if version > 8 {
 		db.Close()
 		return nil, fmt.Errorf("数据库版本 %d 高于当前程序支持的版本", version)
 	}
@@ -107,11 +116,118 @@ func Open(path string) (*Store, error) {
 			return nil, err
 		}
 	}
+	if version < 3 {
+		// 已有设备默认允许连接，字段与版本号必须在同一事务中生效。
+		tx, err := db.Begin()
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+		if _, err = tx.Exec(`ALTER TABLE devices ADD COLUMN connection_paused INTEGER NOT NULL DEFAULT 0 CHECK(connection_paused IN (0,1)); PRAGMA user_version=3;`); err != nil {
+			tx.Rollback()
+			db.Close()
+			return nil, err
+		}
+		if err = tx.Commit(); err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	if version < 4 {
+		// 收藏迁移与版本号一并提交，保留已有设备、隧道及端口预留。
+		tx, err := db.Begin()
+		if err == nil {
+			_, err = tx.Exec(`CREATE TABLE tunnel_favorites (owner_user_id TEXT NOT NULL, tunnel_id TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(owner_user_id,tunnel_id), FOREIGN KEY(tunnel_id,owner_user_id) REFERENCES tunnels(id,owner_user_id) ON DELETE CASCADE);
+            -- 由账户和请求标识确定唯一次创建，隧道退役后保留回执以防离线草稿重放。
+            CREATE TABLE tunnel_requests(owner_user_id TEXT NOT NULL REFERENCES users(id), request_id TEXT NOT NULL, tunnel_id TEXT NOT NULL, fingerprint TEXT NOT NULL, PRIMARY KEY(owner_user_id,request_id));
+            PRAGMA user_version=4;`)
+			if err == nil {
+				err = tx.Commit()
+			} else {
+				tx.Rollback()
+			}
+		}
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	if version < 5 {
+		// 保留旧入口策略，登录会话的展示标识与认证材料完全独立。
+		tx, err := db.Begin()
+		if err == nil {
+			_, err = tx.Exec(`ALTER TABLE devices ADD COLUMN private INTEGER NOT NULL DEFAULT 0 CHECK(private IN (0,1));
+				ALTER TABLE tunnels ADD COLUMN private INTEGER NOT NULL DEFAULT 0 CHECK(private IN (0,1));
+				ALTER TABLE sessions ADD COLUMN session_id TEXT;
+				ALTER TABLE sessions ADD COLUMN client_name TEXT NOT NULL DEFAULT '';
+				UPDATE sessions SET session_id=lower(hex(randomblob(16)));
+				CREATE UNIQUE INDEX sessions_public_id ON sessions(session_id);
+				PRAGMA user_version=5;`)
+			if err == nil {
+				err = tx.Commit()
+			} else {
+				tx.Rollback()
+			}
+		}
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	if version < 6 {
+		// 所有旧账户默认保留普通权限。平台管理员必须由服务器操作员显式指定。
+		tx, err := db.Begin()
+		if err == nil {
+			_, err = tx.Exec(`ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'client' CHECK(role IN ('client','admin'));
+				ALTER TABLE users ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0 CHECK(must_change IN (0,1));
+				PRAGMA user_version=6;`)
+			if err == nil {
+				err = tx.Commit()
+			} else {
+				tx.Rollback()
+			}
+		}
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	if version < 7 {
+		// 按账号、隧道和自然日保留累计值；设备或隧道删除后历史用量仍可查询。
+		tx, err := db.Begin()
+		if err == nil {
+			_, err = tx.Exec(`ALTER TABLE sessions ADD COLUMN display_name TEXT NOT NULL DEFAULT ''; CREATE TABLE traffic_daily(owner_id TEXT NOT NULL REFERENCES users(id),day TEXT NOT NULL,device_id TEXT NOT NULL,tunnel_id TEXT NOT NULL,upload INTEGER NOT NULL,download INTEGER NOT NULL,PRIMARY KEY(owner_id,day,tunnel_id)); PRAGMA user_version=7;`)
+			if err == nil {
+				err = tx.Commit()
+			} else {
+				tx.Rollback()
+			}
+		}
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	if version < 8 {
+		// 清除旧策略留下的首次改密标记，保留密码摘要、角色、停用状态及已有会话。
+		tx, err := db.Begin()
+		if err == nil {
+			if _, err = tx.Exec(`UPDATE users SET must_change=0 WHERE must_change=1; PRAGMA user_version=8;`); err == nil {
+				err = tx.Commit()
+			} else {
+				tx.Rollback()
+			}
+		}
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
 	return s, nil
 }
 
 // Close 释放连接；调用者必须先等待 HTTP 请求结束。
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error { return errors.Join(s.FlushTraffic(context.Background()), s.db.Close()) }
 
 // Ping 验证实际数据库连接，供服务端就绪检查使用，失败时不暴露数据库路径。
 func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
@@ -141,7 +257,7 @@ func audit(ctx context.Context, tx *sql.Tx, owner, action, resource string) erro
 
 // CreateUser 仅由本地管理命令调用；不提供公开注册或默认管理员口令。
 func (s *Store) CreateUser(ctx context.Context, username, password string) (domain.User, error) {
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := auth.HashPassword(password)
 	if err != nil {
 		return domain.User{}, err
 	}
@@ -149,7 +265,7 @@ func (s *Store) CreateUser(ctx context.Context, username, password string) (doma
 	if err != nil {
 		return domain.User{}, err
 	}
-	u := domain.User{ID: id, Username: username}
+	u := domain.User{ID: id, Username: username, Role: "client"}
 	_, err = s.db.ExecContext(ctx, `INSERT INTO users(id,username,password_hash,created_at) VALUES(?,?,?,?)`, id, username, hash, time.Now().Unix())
 	return u, constraint(err)
 }
@@ -158,12 +274,12 @@ func (s *Store) CreateUser(ctx context.Context, username, password string) (doma
 func (s *Store) PasswordRecord(ctx context.Context, username string) (domain.User, []byte, error) {
 	var u domain.User
 	var hash []byte
-	err := s.db.QueryRowContext(ctx, `SELECT id,username,password_hash FROM users WHERE username=? AND active=1`, username).Scan(&u.ID, &u.Username, &hash)
+	err := s.db.QueryRowContext(ctx, `SELECT id,username,role,must_change,password_hash FROM users WHERE username=? AND active=1`, username).Scan(&u.ID, &u.Username, &u.Role, &u.MustChange, &hash)
 	return u, hash, err
 }
 
 // CreateSession 清除过期会话后写入新摘要，原始令牌只返回调用者。
-func (s *Store) CreateSession(ctx context.Context, owner, token, csrf string, expires int64) error {
+func (s *Store) CreateSession(ctx context.Context, owner, token, csrf string, expires int64, clientName string, verifiedHash []byte, displayName string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -173,7 +289,9 @@ func (s *Store) CreateSession(ctx context.Context, owner, token, csrf string, ex
 		return err
 	}
 	// 条件写入防止账户在密码验证后被停用仍获得新会话。
-	r, err := tx.ExecContext(ctx, `INSERT INTO sessions(token_hash,csrf_hash,owner_user_id,expires_at) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND active=1)`, auth.Digest(token), auth.Digest(csrf), owner, expires, owner)
+	// 保证并发重置密码时，刚通过旧密码比对的登录无法再创建新会话。
+	// 私密访问标记与界面展示名分开保存，避免通过明文管理入口取得私密访问资格。
+	r, err := tx.ExecContext(ctx, `INSERT INTO sessions(token_hash,csrf_hash,owner_user_id,expires_at,session_id,client_name,display_name) SELECT ?,?,?,?,lower(hex(randomblob(16))),?,? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND active=1 AND password_hash=?)`, auth.Digest(token), auth.Digest(csrf), owner, expires, clientName, displayName, owner, verifiedHash)
 	if err != nil {
 		return err
 	}
@@ -194,7 +312,7 @@ func (s *Store) CreateSession(ctx context.Context, owner, token, csrf string, ex
 func (s *Store) Session(ctx context.Context, token string) (domain.User, string, error) {
 	var u domain.User
 	var csrfHash string
-	err := s.db.QueryRowContext(ctx, `SELECT u.id,u.username,s.csrf_hash FROM sessions s JOIN users u ON u.id=s.owner_user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1`, auth.Digest(token), time.Now().Unix()).Scan(&u.ID, &u.Username, &csrfHash)
+	err := s.db.QueryRowContext(ctx, `SELECT u.id,u.username,u.role,u.must_change,s.csrf_hash FROM sessions s JOIN users u ON u.id=s.owner_user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1`, auth.Digest(token), time.Now().Unix()).Scan(&u.ID, &u.Username, &u.Role, &u.MustChange, &csrfHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = domain.ErrUnauthorized
 	}
@@ -209,7 +327,7 @@ func (s *Store) Logout(ctx context.Context, owner, token string) error {
 
 // Devices 仅列出当前账户设备，空结果始终编码为空数组。
 func (s *Store) Devices(ctx context.Context, owner string) ([]domain.Device, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,name,platform,status,created_at FROM devices WHERE owner_user_id=? ORDER BY created_at DESC,id`, owner)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,name,platform,status,created_at,connection_paused,private FROM devices WHERE owner_user_id=? ORDER BY created_at DESC,id`, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -217,7 +335,7 @@ func (s *Store) Devices(ctx context.Context, owner string) ([]domain.Device, err
 	list := []domain.Device{}
 	for rows.Next() {
 		var d domain.Device
-		if err := rows.Scan(&d.ID, &d.Name, &d.Platform, &d.Status, &d.CreatedAt); err != nil {
+		if err := rows.Scan(&d.ID, &d.Name, &d.Platform, &d.Status, &d.CreatedAt, &d.ConnectionPaused, &d.Private); err != nil {
 			return nil, err
 		}
 		list = append(list, d)
@@ -263,7 +381,7 @@ func (s *Store) CreateDevice(ctx context.Context, owner, name, platform string, 
 	return d, code, nil
 }
 
-// RenewEnrollment 只允许未撤销设备更新登记码，并使旧登记码立即失效。
+// RenewEnrollment 在同一事务签发新登记码并清除旧身份，设备、暂停设置及隧道归属继续保留。
 func (s *Store) RenewEnrollment(ctx context.Context, owner, id string) (string, error) {
 	code, err := auth.Secret()
 	if err != nil {
@@ -278,8 +396,14 @@ func (s *Store) RenewEnrollment(ctx context.Context, owner, id string) (string, 
 	if err = tx.QueryRowContext(ctx, `SELECT status FROM devices WHERE id=? AND owner_user_id=?`, id, owner).Scan(&status); err != nil {
 		return "", resourceError(err)
 	}
-	if status != "pending" {
+	if status == "revoked" {
 		return "", domain.ErrConflict
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM device_credentials WHERE device_id=? AND owner_user_id=?`, id, owner); err != nil {
+		return "", err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE devices SET status='pending' WHERE id=? AND owner_user_id=?`, id, owner); err != nil {
+		return "", err
 	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM enrollment_codes WHERE device_id=? AND owner_user_id=?`, id, owner); err != nil {
 		return "", err
@@ -327,14 +451,81 @@ func (s *Store) Enroll(ctx context.Context, code string) (string, string, error)
 	return id, token, tx.Commit()
 }
 
-// DeviceIdentity 仅认证设备身份，不把设备凭据当作用户会话或配置读取权限。
+// SetDevicePaused 只修改设备的连接许可，重复请求不会翻转状态或重复记入活动记录。
+func (s *Store) SetDevicePaused(ctx context.Context, owner, id string, paused bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var status string
+	var previous bool
+	if err = tx.QueryRowContext(ctx, `SELECT status,connection_paused FROM devices WHERE id=? AND owner_user_id=?`, id, owner).Scan(&status, &previous); err != nil {
+		return resourceError(err)
+	}
+	if status == "revoked" {
+		return domain.ErrConflict
+	}
+	if previous == paused {
+		return nil
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE devices SET connection_paused=? WHERE id=? AND owner_user_id=?`, paused, id, owner); err != nil {
+		return err
+	}
+	action := "device.resume"
+	if paused {
+		action = "device.pause"
+	}
+	if err = audit(ctx, tx, owner, action, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// DeviceIdentity 区分暂停和无效凭据，供管理接口拒绝访问、引擎判断是否允许后续重连。
 func (s *Store) DeviceIdentity(ctx context.Context, token string) (string, error) {
 	var id string
-	err := s.db.QueryRowContext(ctx, `SELECT d.id FROM device_credentials c JOIN devices d ON d.id=c.device_id JOIN users u ON u.id=c.owner_user_id WHERE c.token_hash=? AND d.status='registered' AND u.active=1`, auth.Digest(token)).Scan(&id)
+	var paused bool
+	// 已登记设备所属账号被停用时按临时暂停处理。握手仍拒绝接入，旧 Agent 会等待恢复。
+	err := s.db.QueryRowContext(ctx, `SELECT d.id,(d.connection_paused=1 OR u.active=0) FROM device_credentials c JOIN devices d ON d.id=c.device_id JOIN users u ON u.id=c.owner_user_id WHERE c.token_hash=? AND d.status='registered'`, auth.Digest(token)).Scan(&id, &paused)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", domain.ErrUnauthorized
 	}
+	if err == nil && paused {
+		return "", domain.ErrDevicePaused
+	}
 	return id, err
+}
+
+// DeleteDevice 在同一事务删除本账户设备及其隧道依赖，保留独立审计记录。
+// 子表按外键依赖顺序删除，端口和域名预留随隧道的外键级联释放。
+func (s *Store) DeleteDevice(ctx context.Context, owner, id string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	const ownedTunnels = `SELECT id FROM tunnels WHERE owner_user_id=? AND device_id=?`
+	for _, statement := range []string{
+		`DELETE FROM outbox_events WHERE tunnel_id IN (` + ownedTunnels + `)`,
+		`DELETE FROM config_revisions WHERE tunnel_id IN (` + ownedTunnels + `)`,
+		`DELETE FROM tunnels WHERE owner_user_id=? AND device_id=?`,
+		`DELETE FROM device_credentials WHERE owner_user_id=? AND device_id=?`,
+		`DELETE FROM enrollment_codes WHERE owner_user_id=? AND device_id=?`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement, owner, id); err != nil {
+			return err
+		}
+	}
+	// 没有匹配行时返回统一的未找到；之前的所有语句都在同一事务中回滚。
+	var deletedID string
+	if err := tx.QueryRowContext(ctx, `DELETE FROM devices WHERE owner_user_id=? AND id=? RETURNING id`, owner, id).Scan(&deletedID); err != nil {
+		return resourceError(err)
+	}
+	if err := audit(ctx, tx, owner, "device.delete", deletedID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Events 仅返回本账户最近一百条脱敏操作记录。

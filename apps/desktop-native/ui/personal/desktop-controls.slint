@@ -1,0 +1,134 @@
+import { Palette } from "std-widgets.slint";
+import { Icon, Theme } from "../components.slint";
+
+// 个人工作台统一使用同一组正文、分隔线与交互强调色。
+export global Skin {
+    // 系统配色由原生控件库跟踪；使用同一背景亮度为自绘面板与控件选择对应色板。
+    private property <color> native-background: Palette.background;
+    out property <bool> dark: native-background.red < 128;
+    in-out property <color> accent-on-light: #544591;
+    in-out property <color> accent-on-dark: #c9baff;
+    out property <color> fill: Theme.accent;
+    out property <color> on-fill: Theme.accent-text;
+    out property <color> accent: dark ? accent-on-dark : accent-on-light;
+    out property <color> ink: dark ? #f5f5f5 : #292735;
+    out property <color> secondary: dark ? #cccccc : #575662;
+    out property <color> muted: dark ? #aaaaaa : #696873;
+    out property <color> line: dark ? #393939 : #dfdde5;
+    out property <color> sidebar: dark ? #000000 : #f5f4f6;
+    out property <color> surface: dark ? #000000 : #ffffff;
+    out property <color> panel: dark ? #000000 : #faf9fb;
+    out property <color> hover: dark ? #191919 : #f1f0f3;
+    // 混色比例属于第一个颜色，选中底色只取少量强调色，让名称与端口始终清晰。
+    out property <color> selection: dark ? #171717 : accent.mix(surface, 12%);
+    out property <color> selection-line: accent.mix(surface, 42%);
+    // 纯黑模式用描边区分表单、菜单和画布，遮罩继续压暗背景元素。
+    out property <color> overlay: dark ? #00000099 : #1c2c4055;
+    out property <color> success: dark ? #87d8b7 : #21745c;
+    out property <color> warning: dark ? #f1bf81 : #875520;
+    out property <color> danger: dark ? #ffa6af : #b43b43;
+    // 状态色单独提升深色背景的亮度，成功、暂停与异常依旧可区分。
+    public pure function state-color(tone: color) -> color { return dark ? tone.mix(#ffffff, 55%) : tone; }
+    in-out property <bool> modal: false;
+}
+
+// 中文正文统一保留省略和垂直居中，长设备名不会挤走同一行的状态。
+export component Label inherits Text {
+    font-size: 13px; color: Skin.ink; overflow: elide; vertical-alignment: center;
+}
+export component Note inherits Label { font-size: 11px; color: Skin.muted; }
+
+// 鼠标、键盘与辅助功能触发同一回调；弹层打开时停用背景控件。
+export component Hit inherits Rectangle {
+    in property <string> name;
+    in property <bool> available: !Skin.modal;
+    out property <bool> hover: tap.has-hover && available;
+    out property <bool> focused: keys.has-focus && available;
+    callback invoke();
+    accessible-role: button; accessible-label: name; accessible-enabled: available;
+    accessible-action-default => { if root.available { root.invoke(); } }
+    forward-focus: keys;
+    @children
+    keys := FocusScope { enabled: root.available; key-pressed(e) => {
+        if e.text == Key.Return || e.text == " " { root.invoke(); return accept; } return reject;
+    } }
+    tap := TouchArea { enabled: root.available; clicked => { keys.focus(); root.invoke(); } }
+}
+
+// 主操作、轻按钮、次要操作与删除共用同一命中面积和焦点反馈。
+export component Action inherits Hit {
+    in property <bool> primary;
+    in property <bool> quiet;
+    in property <bool> destructive;
+    in property <image> glyph;
+    height: 34px; min-width: caption.preferred-width + (glyph.width > 0 ? 48px : 26px);
+    border-radius: 9px;
+    background: primary ? (self.hover ? Skin.fill.darker(0.12) : Skin.fill) : self.hover ? Skin.hover : quiet ? transparent : Skin.surface;
+    border-color: self.focused ? Skin.accent : primary ? Skin.fill : quiet ? transparent : Skin.line;
+    border-width: 1px;
+    HorizontalLayout { padding-left: 10px; padding-right: 10px; spacing: 6px; alignment: center;
+        if root.glyph.width > 0: Icon { glyph: root.glyph; icon-size: 15px; width: 16px; tone: root.primary ? Skin.on-fill : Skin.accent; }
+        caption := Label { text: root.name; color: root.primary ? Skin.on-fill : root.destructive ? Skin.danger : root.quiet ? Skin.accent : Skin.ink; font-weight: root.primary ? 600 : 500; }
+    }
+}
+
+// 分段筛选器模拟独立的滑块选择态，数量由当前账户范围计算。
+export component Segment inherits Hit {
+    in property <bool> chosen;
+    height: 26px; min-width: caption.preferred-width + 26px;
+    background: chosen ? Skin.surface : self.hover ? Skin.hover : transparent; border-radius: 7px;
+    border-width: chosen || self.focused ? 1px : 0px; border-color: self.focused ? Skin.accent : Skin.line;
+    caption := Label { text: root.name; horizontal-alignment: center; color: root.chosen ? Skin.ink : Skin.secondary; font-size: 12px; font-weight: root.chosen ? 650 : 450; }
+}
+
+// 复用早期桌面原型的三张服务原图。卡片、列表和详情均按同一比例缩放，保留透明背景。
+export component ServiceMark inherits Rectangle {
+    in property <string> kind;
+    in property <length> size: 30px;
+    width: size; height: size;
+
+    if root.kind == "RDP" || root.kind == "WEB" || root.kind == "SSH": Image {
+        width: root.size * 0.86; height: self.width;
+        x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
+        image-fit: contain;
+        source: root.kind == "RDP" ? @image-url("../assets/service-desktop.png")
+            : root.kind == "WEB" ? @image-url("../assets/service-web.png")
+            : @image-url("../assets/service-terminal.png");
+    }
+    // 通用 TCP 在原图集中没有专用图标，用网络拓扑表示其协议。
+    if root.kind != "RDP" && root.kind != "WEB" && root.kind != "SSH": Icon {
+        width: parent.width; height: parent.height; icon-size: root.size * 0.64;
+        glyph: @image-url("../assets/icons/Network.svg"); tone: Skin.accent;
+    }
+}
+
+// 在线、暂停和异常统一采用圆点配中文，避免用户仅凭颜色判断。
+export component StateMark inherits HorizontalLayout {
+    in property <string> value;
+    in property <color> tone;
+    spacing: 5px; alignment: start;
+    Rectangle { width: 7px; Rectangle { width: 6px; height: 6px; y: (parent.height - self.height)/2; border-radius: 3px; background: root.tone; } }
+    Label { text: root.value; color: root.tone; font-size: 12px; }
+}
+
+// 登录提示使用一组抽象设备轮廓，表达本机与账户的关系；图形不会拦截点击。
+export component DevicesArt inherits Rectangle {
+    width: 110px; height: 78px;
+    for i in 3: Rectangle {
+        x: 12px + i*16px; y: 18px - i*5px; width: 54px; height: 40px; border-radius: 7px;
+        background: i == 2 ? Skin.panel : Skin.selection;
+        border-color: Skin.selection-line; border-width: 1px;
+        if i == 2: Image { x: 15px; y: 9px; width: 23px; height: 23px; source: @image-url("../assets/icons/Network.svg"); colorize: Skin.accent; }
+    }
+}
+
+// 同步状态和账户弹层使用同一个头像，访客只显示本机图标。
+export component Avatar inherits Rectangle {
+    in property <bool> personal;
+    in property <length> size: 34px;
+    width: size; height: size; border-radius: size/2;
+    background: personal ? Skin.selection : Skin.hover;
+    if personal: Label { text: "我"; font-size: root.size*0.43; font-weight: 600; horizontal-alignment: center; color: Skin.accent; }
+    if !personal: Image { x: root.size*0.25; y: root.size*0.25; width: root.size/2; height: self.width; source: @image-url("../assets/icons/Monitor.svg"); colorize: Skin.muted; }
+}
+

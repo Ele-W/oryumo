@@ -5,10 +5,15 @@ import "errors"
 
 // 公开错误由 API 映射为固定响应，避免把数据库和凭据细节返回浏览器。
 var (
-	ErrNotFound     = errors.New("资源不存在或无权访问")
-	ErrInvalid      = errors.New("输入不符合要求")
-	ErrConflict     = errors.New("资源已变更或公开入口已被占用，请刷新后重试")
+	ErrNotFound = errors.New("资源不存在或无权访问")
+	ErrInvalid  = errors.New("输入不符合要求")
+	ErrConflict = errors.New("资源已变更或公开入口已被占用，请刷新后重试")
+	// ErrPortPoolFull 表示服务器允许的 TCP 入口已全部预留。
+	ErrDraftRetired = errors.New("此前同步的隧道已被删除")
+	ErrPortPoolFull = errors.New("服务器的公开端口已分配完，请释放闲置隧道或扩大端口范围")
 	ErrUnauthorized = errors.New("登录已失效，请重新登录")
+	// ErrDevicePaused 表示凭据仍然有效，但管理员暂时关闭了设备连接。
+	ErrDevicePaused = errors.New("设备连接已暂停")
 	ErrQuota        = errors.New("已达到当前账户的资源配额")
 )
 
@@ -16,20 +21,38 @@ var (
 type User struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
+	// 管理权限仅来自数据库。保留首次改密字段供旧版客户端读取，新策略下始终返回假。
+	Role       string `json:"role"`
+	MustChange bool   `json:"must_change_password"`
+}
+
+// Account 是用户管理列表中的基础资料，不含认证材料或个人设备数据。
+type Account struct {
+	User
+	Active    bool  `json:"active"`
+	CreatedAt int64 `json:"created_at"`
 }
 
 // Device 表示账户所属设备；登记完成仅证明持有凭据，不代表已经联网。
 type Device struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Platform  string `json:"platform"`
-	Status    string `json:"status"`
-	CreatedAt int64  `json:"created_at"`
-	Online    bool   `json:"online"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Platform string `json:"platform"`
+	Status   string `json:"status"`
+	// ConnectionPaused 独立于登记状态，换发密钥不会解除管理员设置的暂停。
+	// Private 表示设备强制全部隧道仅本人访问。
+	Private          bool  `json:"private"`
+	ConnectionPaused bool  `json:"connection_paused"`
+	CreatedAt        int64 `json:"created_at"`
+	Online           bool  `json:"online"`
 }
 
 // Tunnel 同时保留用户期望状态和应用阶段，禁止用保存成功冒充转发成功。
 type Tunnel struct {
+	// 计量归属只在服务端调和快照中赋值，任何管理接口均不接受或返回此字段。
+	TrafficOwner string `json:"-"`
+	// Private 控制实际转发入口的访问权限。
+	Private        bool   `json:"private"`
 	ID             string `json:"id"`
 	DeviceID       string `json:"device_id"`
 	Name           string `json:"name"`
@@ -47,6 +70,10 @@ type Tunnel struct {
 
 // TunnelInput 中不接受所有者字段，归属只能来自已经验证的会话。
 type TunnelInput struct {
+	// 省略时兼容原有创建请求，整台私密优先。
+	Private bool `json:"private,omitempty"`
+	// 本机草稿在断线重试时使用同一标识，避免重复占用入口。
+	RequestID  string `json:"request_id,omitempty"`
 	DeviceID   string `json:"device_id"`
 	Name       string `json:"name"`
 	Protocol   string `json:"protocol"`

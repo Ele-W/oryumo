@@ -95,6 +95,77 @@ func assertEcho(t *testing.T, address string) {
 	}
 }
 
+// TestDeleteOnlineDevice 验证实时连接、持久化资源及公开入口预留一起释放，其他设备仍可使用。
+func TestDeleteOnlineDevice(t *testing.T) {
+	f := newFixture(t)
+	f.login()
+	port := freePort(t)
+	f.service.Policy.PortMin, f.service.Policy.PortMax = port, port
+	backend, err := engine.Start(engine.Config{AgentListen: "127.0.0.1:0", HTTPListen: "127.0.0.1:0", PublicIP: "127.0.0.1", Authenticate: f.store.DeviceIdentity})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer backend.Close()
+	f.service.Engine = backend
+	worker, err := reconcile.Start(context.Background(), f.store, backend)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer worker.Close()
+	f.service.Notify = worker.Wake
+	device, code := f.device(f.a, "将要退役的设备")
+	kept, _ := f.device(f.a, "保留的设备")
+	base := "/devices/" + device
+	token := f.expect(f.a, "POST", "/devices/enroll", map[string]string{"code": code}, 200)["device_token"].(string)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- agent.Run(ctx, agent.Config{Bridge: backend.AgentAddress(), Token: token, RetryInterval: 20 * time.Millisecond})
+	}()
+	// 为同一设备预留 TCP 和 HTTP 两种公开入口，确保删除后均可被另一台设备复用。
+	tcpIn := input(device, port)
+	tcpIn["target"] = echoTarget(t).Addr().String()
+	tcpID := f.expect(f.a, "POST", "/tunnels", tcpIn, 201)["id"].(string)
+	httpIn := map[string]any{"device_id": device, "name": "保留域名", "protocol": "http", "target": tcpIn["target"], "subdomain": "remove", "enabled": true}
+	httpID := f.expect(f.a, "POST", "/tunnels", httpIn, 201)["id"].(string)
+	waitFor(t, "待删除设备上线", func() bool { return f.expect(f.a, "GET", "/tunnels/"+tcpID, nil, 200)["state"] == "running" })
+	address := fmt.Sprintf("127.0.0.1:%d", port)
+	f.expect(f.b, "DELETE", base, nil, 404)
+	if status, _ := f.call(f.a, "DELETE", base, nil, false); status != 403 {
+		t.Fatal("缺少页面授权时仍能删除设备")
+	}
+	assertEcho(t, address)
+	f.expect(f.a, "DELETE", base, nil, 204)
+	if backend.Online(device) {
+		t.Fatal("删除返回后设备仍在线")
+	}
+	if conn, err := net.DialTimeout("tcp", address, time.Second); err == nil {
+		conn.Close()
+		t.Fatal("删除返回后公开端口仍接受连接")
+	}
+	// 旧 Agent 必须收到凭据失效，不能在删除后循环尝试重新接入。
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("旧设备凭据没有被拒绝")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("删除后旧 Agent 没有结束")
+	}
+	f.expect(f.a, "DELETE", base, nil, 404)
+	for _, tunnel := range []string{tcpID, httpID} {
+		f.expect(f.a, "GET", "/tunnels/"+tunnel, nil, 404)
+	}
+	tcpIn["device_id"], httpIn["device_id"] = kept, kept
+	f.expect(f.a, "POST", "/tunnels", tcpIn, 201)
+	f.expect(f.a, "POST", "/tunnels", httpIn, 201)
+	// 待登记设备也能直接删除，尚未使用的登记码应随事务一起失效。
+	pending, unused := f.device(f.b, "待登记设备")
+	f.expect(f.b, "DELETE", "/devices/"+pending, nil, 204)
+	f.expect(f.b, "POST", "/devices/enroll", map[string]string{"code": unused}, 401)
+}
+
 // TestTCPHTTPRealEngine 覆盖真实 TLS Agent、API 创建、回执、访问、暂停、失败保留和恢复。
 func TestTCPHTTPRealEngine(t *testing.T) {
 	f := newFixture(t)
@@ -104,7 +175,7 @@ func TestTCPHTTPRealEngine(t *testing.T) {
 	roots := x509.NewCertPool()
 	roots.AddCert(tlsFixture.Certificate())
 	clientTLS := &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: roots}
-	backend, err := engine.Start(engine.Config{AgentListen: "127.0.0.1:0", PublicIP: "127.0.0.1", HTTPListen: "127.0.0.1:0", TLS: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: tlsFixture.TLS.Certificates}, Authenticate: f.store.DeviceIdentity})
+	backend, err := engine.Start(engine.Config{RecordTraffic: f.store.RecordTraffic, AgentListen: "127.0.0.1:0", PublicIP: "127.0.0.1", HTTPListen: "127.0.0.1:0", TLS: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: tlsFixture.TLS.Certificates}, Authenticate: f.store.DeviceIdentity})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,6 +266,17 @@ func TestTCPHTTPRealEngine(t *testing.T) {
 	if body := requestHTTP(domain, 200); !strings.Contains(body, "设备响应:/hello:穿透内容:"+domain) || strings.Contains(body, "伪造来源") {
 		t.Fatal("HTTP 数据或代理来源头不正确：", body)
 	}
+	// HTTP 在同一业务通道计量，请求与响应都至少覆盖真实正文。
+	seen := false
+	for _, raw := range f.expect(f.a, "GET", "/traffic", nil, 200)["items"].([]any) {
+		item := raw.(map[string]any)
+		if item["id"] == httpID {
+			seen = item["upload"].(float64) >= float64(len("穿透内容")) && item["download"].(float64) >= float64(len("设备响应"))
+		}
+	}
+	if !seen {
+		t.Fatal("HTTP 隧道没有记录真实双向流量")
+	}
 	requestHTTP("other.example.com", 404)
 	f.expect(f.b, "GET", "/tunnels/"+httpID, nil, 404)
 	// 暂停时不仅关闭监听，还要结束已经建立的连接。
@@ -224,23 +306,44 @@ func TestTCPHTTPRealEngine(t *testing.T) {
 		c.Close()
 		t.Fatal("暂停后端口仍接受连接")
 	}
-	streamRequest, _ := http.NewRequest("GET", "http://"+backend.HTTPAddress()+"/stream", nil)
-	streamRequest.Host = domain
-	stream, err := (&http.Client{Timeout: 3 * time.Second}).Do(streamRequest)
-	if err != nil {
-		t.Fatal(err)
+	// 收到首段正文才执行暂停，保证断开的确实是一条已经开始转发的 HTTP 长连接。
+	openStream := func() io.ReadCloser {
+		t.Helper()
+		req, _ := http.NewRequest("GET", "http://"+backend.HTTPAddress()+"/stream", nil)
+		req.Host = domain
+		stream, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { stream.Body.Close() })
+		if _, err = io.ReadFull(stream.Body, make([]byte, 5)); err != nil {
+			t.Fatal(err)
+		}
+		return stream.Body
 	}
-	defer stream.Body.Close()
-	if _, err = io.ReadFull(stream.Body, make([]byte, 5)); err != nil {
-		t.Fatal(err)
+	// 区分主动关闭和超时，防止仅关闭公开入口却保留已建立的业务流。
+	assertInterrupted := func(stream io.ReadCloser) {
+		t.Helper()
+		if _, err := io.ReadAll(stream); err == nil {
+			t.Fatal("被暂停的 HTTP 流不应继续完整传输")
+		} else if timeout, ok := err.(net.Error); ok && timeout.Timeout() {
+			t.Fatal("HTTP 暂停后活动流仍未关闭")
+		}
 	}
+	stream := openStream()
+	connection := "/devices/" + device + "/connection"
+	f.expect(f.a, "PUT", connection, map[string]bool{"paused": true}, 204)
+	assertInterrupted(stream)
+	requestHTTP(domain, 404)
+	waitFor(t, "设备下线后的 HTTP 回执", func() bool { return state(httpID, "waiting_device", 0) })
+	f.expect(f.a, "PUT", connection, map[string]bool{"paused": false}, 204)
+	waitFor(t, "原凭据自动恢复且独立暂停的 TCP 隧道保持暂停", func() bool {
+		return backend.Online(device) && state(httpID, "running", 1) && state(tcpID, "paused", 2)
+	})
+	stream = openStream()
 	update(httpID, false, 1, strings.TrimPrefix(httpTarget.URL, "http://"))
 	waitFor(t, "HTTP 暂停回执", func() bool { return state(httpID, "paused", 2) })
-	if _, err = io.ReadAll(stream.Body); err == nil {
-		t.Fatal("被暂停的 HTTP 流不应继续完整传输")
-	} else if timeout, ok := err.(net.Error); ok && timeout.Timeout() {
-		t.Fatal("HTTP 暂停后活动流仍未关闭")
-	}
+	assertInterrupted(stream)
 	requestHTTP(domain, 404)
 	update(tcpID, true, 2, echo.Addr().String())
 	update(httpID, true, 2, strings.TrimPrefix(httpTarget.URL, "http://"))

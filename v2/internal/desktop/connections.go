@@ -44,6 +44,9 @@ func connectionUser(target *ConnectionTarget, user string) error {
 
 // connectionTarget 把服务端隧道转换为固定类型的原生操作，不调用 shell 解释拼接命令。
 func connectionTarget(tunnel domain.Tunnel, kind string) (ConnectionTarget, error) {
+	if tunnel.Private {
+		return ConnectionTarget{}, errors.New("私密隧道需要登录所属账号后打开")
+	}
 	if !tunnel.Enabled || tunnel.State != "running" || tunnel.Version != tunnel.AppliedVersion {
 		return ConnectionTarget{}, errors.New("隧道尚未运行或配置尚未生效，请先运行诊断")
 	}

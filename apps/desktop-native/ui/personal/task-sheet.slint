@@ -1,0 +1,167 @@
+import { LineEdit, Spinner, CheckBox, ScrollView } from "std-widgets.slint";
+import { ChoiceField } from "choice-field.slint";
+import { NewTunnelForm } from "new-tunnel-form.slint";
+import { TunnelEditor } from "tunnel-editor.slint";
+import { Skin, Label, Note, Action, Avatar, ServiceMark, Hit } from "desktop-controls.slint";
+
+// 标签与输入用固定的左边界对齐，校验失败时保留当前输入。
+component Field inherits HorizontalLayout {
+    in property <string> label;
+    height: 34px; spacing: 12px;
+    Label { text: root.label; width: 85px; color: Skin.secondary; }
+    @children
+}
+
+// 单个表单浮在原窗口之上，操作设备始终可见。取消、提交及报告关闭均复用原控制器。
+export component TaskSheet inherits FocusScope {
+    in property <string> mode;
+    in property <string> owner;
+    in property <string> tunnel;
+    in property <string> report;
+    in property <string> error;
+    in property <bool> choose-device;
+    // 新建选择访问方式，旧版服务端继续使用原有表单。
+    in property <bool> forced; in property <bool> can-private; in property <bool> guest; in-out property <int> visibility;
+    // 草稿可调整待发布入口，已有公开隧道仍保持原入口。
+    in property <bool> draft-form;
+    in property <[string]> options;
+    in-out property <int> device;
+    in-out property <int> kind;
+    in-out property <string> field-name;
+    in-out property <string> target;
+    in-out property <string> port;
+    in property <bool> busy;
+    in property <string> account-name;
+    in property <string> port-hint;
+    // 详情抽屉复用原编辑操作，公开入口保持只读，避免把分配地址误改为设备侧目标。
+    in property <string> entry-kind; in property <string> entry-status; in property <string> entry-address;
+    in property <bool> entry-draft; in property <bool> entry-favorite; in property <bool> entry-locked;
+    in property <bool> can-delete; in-out property <bool> tunnel-enabled;
+    in-out property <string> login-server;
+    in-out property <string> login-name;
+    // 登录选择传回控制器，密码输入仅供当次认证。
+    in-out property <bool> remember-login; in property <bool> can-logins;
+    in-out property <string> login-password;
+    in property <string> account-summary;
+    callback session-action(string);
+    private property <bool> account-task: mode == "login" || mode == "sync" || mode == "account";
+    private property <string> account-title: mode == "account" ? "个人账户" : mode == "sync" ? "正在同步" : "登录并同步";
+    callback dismiss(); callback submit(); callback remove();
+    private property <bool> editing: mode == "new" || mode == "edit";
+    private property <bool> inspector: mode == "edit" || mode == "inspect";
+    // 详情面板按窗口比例伸缩，宽屏限制最大宽度，小窗口保留四周安全边距。
+    private property <length> inset: root.width < 1000px || root.height < 600px ? 12px : 20px;
+    private property <bool> is-form: editing || mode == "device" || mode == "rename";
+    private property <string> heading: inspector ? "隧道详情" : mode == "traffic" ? "流量统计" : mode == "logins" ? "登录设备" : mode == "confirm-access" ? "确认更改访问权限" : mode == "local-address" ? "本机私密入口" : mode == "new" ? "新建隧道" : mode == "device" ? "接入设备" : mode == "rename" ? "重命名设备" : mode == "delete" ? "删除隧道" : mode == "receipt" ? "服务端最近回执" : "发布状态";
+    init => { self.focus(); }
+    key-pressed(e) => {
+        if !root.busy && e.text == Key.Escape { root.dismiss(); return accept; }
+        return reject;
+    }
+    Rectangle { background: Skin.overlay; TouchArea { } }
+    card := Rectangle {
+        width: min(parent.width - root.inset * 2, root.inspector ? clamp(parent.width * 0.48, 440px, 620px) : root.mode == "new" ? 572px : 482px);
+        height: root.inspector ? min(parent.height - root.inset * 2, 740px) : contents.preferred-height;
+        x: root.inspector ? parent.width - self.width - root.inset : (parent.width - self.width)/2;
+        y: root.inspector ? (parent.height - self.height)/2 : max(12px, (parent.height - self.height)*0.38);
+        background: Skin.surface; border-radius: 17px; border-width: 1px; border-color: Skin.line;
+        drop-shadow-blur: 22px; drop-shadow-offset-y: 8px; drop-shadow-color: #10223940;
+        contents := VerticalLayout { padding: root.inspector && card.width < 480px ? 18px : 24px; spacing: root.inspector ? 18px : 15px;
+            // 账户登录沿用同一个弹层。账户凭据仅在提交时交给本机桥接，成功后自动同步。
+            if root.account-task: VerticalLayout { spacing: 17px;
+                Label { text: root.account-title; font-size: 24px; font-weight: 700; }
+                Text { text: root.mode == "account" ? "正在查看此账户的设备与隧道。" : root.mode == "sync" ? "正在验证账户并读取设备与隧道…" : "登录后，可在这里查看和管理同一账户下的设备与隧道。"; wrap: word-wrap; font-size: 13px; color: Skin.secondary; }
+                if root.mode == "login": VerticalLayout { spacing: 9px;
+                    Field { label: "管理地址"; LineEdit { text <=> root.login-server; accessible-label: "管理地址"; placeholder-text: "https://"; } }
+                    Field { label: "用户名"; LineEdit { text <=> root.login-name; accessible-label: "用户名"; } }
+                    Field { label: "密码"; LineEdit { text <=> root.login-password; accessible-label: "密码"; input-type: password; accepted => { if !root.busy { root.session-action("sign-in"); } } } }
+                    CheckBox { text: "记住登录（30 天）"; checked <=> root.remember-login; }
+                }
+                if root.mode != "login": Rectangle { height: 68px; background: Skin.surface; border-radius: 11px; border-width: 1px; border-color: Skin.line;
+                    HorizontalLayout { padding-left: 14px; padding-right: 14px; spacing: 12px;
+                        Rectangle { width: 38px; Avatar { personal: true; size: 38px; y: (parent.height - self.height)/2; } }
+                        VerticalLayout { alignment: center; spacing: 3px; horizontal-stretch: 1;
+                            Label { text: root.account-name; font-size: 15px; font-weight: 650; }
+                            Note { text: root.mode == "account" ? root.account-summary : "账户同步"; }
+                        }
+                        if root.mode == "sync": Rectangle { width: 24px; Spinner { y: (parent.height - self.height)/2; width: 22px; height: 22px; } }
+                    }
+                }
+            }
+            if root.inspector: HorizontalLayout { height: 52px; spacing: 12px;
+                Rectangle { width: 42px; ServiceMark { kind: root.entry-kind; size: 40px; y: (parent.height - self.height)/2; } }
+                VerticalLayout { alignment: center; spacing: 4px; horizontal-stretch: 1;
+                    Label { text: "隧道详情"; font-size: 22px; font-weight: 700; }
+                    Note { text: root.owner + "  ·  " + root.entry-kind; font-size: 12px; }
+                }
+                Hit { name: "关闭详情"; width: 36px; height: 36px; border-radius: 9px;
+                    background: self.hover ? Skin.hover : transparent; available: !root.busy; invoke => { root.dismiss(); }
+                    Image { x: 9px; y: 9px; width: 18px; height: 18px; source: @image-url("../assets/icons/X.svg"); colorize: Skin.muted; }
+                }
+            }
+            if !root.account-task && !root.inspector: HorizontalLayout { height: 46px; spacing: 12px;
+                Rectangle { width: 42px; height: 42px; border-radius: 12px; background: Skin.selection;
+                    Image { x: 10px; y: 10px; width: 22px; height: 22px;
+                        source: root.mode == "device" || root.mode == "rename" ? @image-url("../assets/icons/Monitor.svg") : @image-url("../assets/icons/Network.svg"); colorize: Skin.accent; }
+                }
+                VerticalLayout { alignment: center; spacing: 2px;
+                    Label { text: root.heading; font-size: 21px; font-weight: 700; }
+                    Note { text: root.inspector ? root.owner + "  ·  " + root.entry-kind : root.mode == "traffic" ? "当前账号 · 转发流量" : root.mode == "logins" ? "管理此账号的桌面和网页会话" : root.is-form ? root.editing ? "配置设备与访问入口" : "个人工作空间" : root.owner + "  /  " + root.tunnel; font-size: 12px; }
+                }
+            }
+            if root.mode == "new": NewTunnelForm {
+                devices: root.options; choose-device: root.choose-device; device <=> root.device;
+                kind <=> root.kind; visibility <=> root.visibility; can-private: root.can-private || root.guest; forced: root.forced;
+                field-name <=> root.field-name; target <=> root.target; port <=> root.port; port-hint: root.port-hint;
+                busy: root.busy; submit => { if !root.busy { root.submit(); } }
+            }
+            // 表单主体只负责编辑与滚动，保存和取消不参与滚动，始终位于面板底部。
+            if root.inspector: TunnelEditor {
+                editable: root.mode == "edit"; busy: root.busy; draft: root.entry-draft; locked: root.entry-locked;
+                favorite: root.entry-favorite; can-delete: root.can-delete; can-private: root.can-private; guest: root.guest; forced: root.forced;
+                status: root.entry-status; address: root.entry-address; report: root.report; error: root.error;
+                field-name <=> root.field-name; target <=> root.target; port <=> root.port; kind <=> root.kind;
+                visibility <=> root.visibility; tunnel-enabled <=> root.tunnel-enabled;
+                action(value) => { root.session-action(value); }
+            }
+            if root.is-form && root.mode != "new" && !root.inspector: Rectangle {
+                background: Skin.surface; border-color: Skin.line; border-width: 1px; border-radius: 12px;
+                height: fields.preferred-height;
+                fields := VerticalLayout { padding: 14px; spacing: 9px;
+                    if root.editing: Field { label: "所属设备";
+                        Label { text: root.options[root.device]; font-weight: 650; }
+                    }
+                    Field { label: root.editing ? "隧道名称" : "设备名称";
+                        LineEdit { text <=> root.field-name; accessible-label: root.editing ? "隧道名称" : "设备名称"; placeholder-text: root.editing ? "例如：文件管理" : "例如：书房电脑"; accepted => { if !root.busy { root.submit(); } } }
+                    }
+                    if root.draft-form && (root.can-private || root.guest): Field { label: "访问方式"; if root.forced: Label { text: "整台设备仅本人访问"; } if !root.forced: ChoiceField { accessible-label: "访问方式"; model: ["仅本人访问","公开"]; current-index <=> root.visibility; } }
+                    if root.editing: Rectangle { height: 1px; background: Skin.line; }
+                    if root.editing: Field { label: "目标地址"; LineEdit { text <=> root.target; accessible-label: "目标地址"; accepted => { root.submit(); } } }
+                    if root.draft-form && !root.forced && (!(root.can-private || root.guest) || root.visibility == 1): Field { label: root.kind == 1 ? "子域名" : "公开端口"; LineEdit { text <=> root.port; accessible-label: root.kind == 1 ? "子域名" : "公开端口"; placeholder-text: root.kind == 1 ? "例如：work" : root.port-hint; accepted => { root.submit(); } } }
+                }
+            }
+            if root.mode == "new" && root.kind == 0 && !root.forced && (!(root.can-private || root.guest) || root.visibility == 1): Note { text: root.port-hint; }
+            if root.draft-form && !root.inspector: Note { text: "保存在本机。登录所属账户并接入本机后，自动发布并获取访问入口。"; }
+            if root.mode == "device": Note { text: "将这台电脑登记到当前账户，并启动本机 Agent。"; }
+            if root.mode == "logins": Field { label: "登录会话"; ChoiceField { accessible-label: "登录会话"; model:root.options; current-index <=> root.device; } }
+            // 隧道数量较多时只滚动明细，关闭按钮始终可见。
+            if root.mode == "traffic": ScrollView { height: 252px; VerticalLayout { Text { text: root.report; wrap: word-wrap; font-size: 14px; color: Skin.secondary; } } }
+            if !root.is-form && !root.inspector && !root.account-task && root.mode != "logins" && root.mode != "traffic": Text { text: root.report; width: 430px; color: Skin.secondary; font-size: 14px; wrap: word-wrap; }
+            if root.error != "" && !root.inspector: Text { text: root.error; wrap: word-wrap; color: Skin.danger; font-size: 12px; }
+            if root.inspector: Rectangle { height: 1px; background: Skin.line; }
+            HorizontalLayout { alignment: end; spacing: 8px; height: root.inspector ? 40px : 34px;
+                Action { name: root.mode == "login" ? "继续使用本机" : root.mode == "sync" || root.is-form || root.mode == "delete" ? "取消" : "关闭"; height: root.inspector ? 40px : 34px; available: !root.busy; invoke => { root.dismiss(); } }
+                if root.mode == "login": Action { name: "登录并同步"; available: !root.busy; primary: true; invoke => { root.session-action("sign-in"); } }
+                // 弹层中的操作由请求状态控制，后台工作台在整个弹层期间保持禁用。
+                if root.mode == "account" && root.can-logins: Action { name: "登录设备"; available: !root.busy; invoke => { root.session-action("logins"); } }
+                if root.mode == "logins": Action { name: "退出所选设备"; available: !root.busy && root.device > 0; invoke => { root.session-action("revoke-login"); } }
+                if root.mode == "confirm-access": Action { name: "确认更改"; available: !root.busy; destructive: true; invoke => { root.session-action("confirm-access"); } }
+                if root.mode == "account": Action { name: "退出登录"; available: !root.busy; invoke => { root.session-action("sign-out"); } }
+                if root.is-form: Action { name: root.draft-form ? "保存本机草稿" : root.editing ? "保存隧道" : root.mode == "device" ? "接入本机" : "保存设备名称"; height: root.inspector ? 40px : 34px; min-width: root.inspector ? 128px : 90px; primary: true; available: !root.busy; invoke => { root.submit(); } }
+                if root.mode == "inspect" && !root.entry-locked: Action { name: "登录后编辑"; primary: true; available: !root.busy; invoke => { root.session-action("edit"); } }
+                if root.mode == "delete": Action { name: "确认删除此隧道"; destructive: true; available: !root.busy; invoke => { root.remove(); } }
+            }
+        }
+    }
+}
+

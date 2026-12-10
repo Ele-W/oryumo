@@ -1,0 +1,107 @@
+import { LineEdit } from "std-widgets.slint";
+import { ChoiceField } from "choice-field.slint";
+import { Hit, Label, Note, ServiceMark, Skin } from "desktop-controls.slint";
+
+// 同一行的两列字段共享标签与输入基线，设备长名称在自己的列内省略。
+component FormField inherits VerticalLayout {
+    in property <string> title;
+    spacing: 5px; horizontal-stretch: 1;
+    Label { text: root.title; height: 17px; font-size: 12px; font-weight: 600; }
+    @children
+}
+
+// 用途卡显示默认的本地端口，复用隧道列表中的服务图标。
+component PresetTile inherits Hit {
+    in property <string> service;
+    in property <string> hint;
+    in property <bool> chosen;
+    horizontal-stretch: 1; height: 58px; border-radius: 10px;
+    background: chosen ? Skin.selection : self.hover ? Skin.hover : Skin.surface;
+    border-width: self.focused ? 2px : 1px;
+    border-color: self.focused || chosen ? Skin.accent : Skin.line;
+    accessible-description: chosen ? "已选择，" + hint : hint;
+    HorizontalLayout { padding-left: 8px; padding-right: 5px; spacing: 5px;
+        Rectangle { width: 23px; ServiceMark { kind: root.service; size: 23px; y: (parent.height - self.height)/2; } }
+        VerticalLayout { alignment: center; spacing: 2px;
+            Label { text: root.name; font-size: 12px; font-weight: 600; color: root.chosen ? Skin.accent : Skin.ink; }
+            Note { text: root.hint; }
+        }
+    }
+}
+
+// 新建与编辑分开呈现：预设只填新表单，实际提交复用工作台已有的私密、公开和本机草稿逻辑。
+export component NewTunnelForm inherits VerticalLayout {
+    in property <[string]> devices;
+    in property <bool> choose-device;
+    in property <bool> can-private;
+    in property <bool> forced;
+    in property <bool> busy;
+    in property <string> port-hint;
+    in-out property <int> device;
+    in-out property <int> kind;
+    in-out property <int> visibility;
+    in-out property <string> field-name;
+    in-out property <string> target;
+    in-out property <string> port;
+    callback submit();
+    private property <int> preset: 0;
+    private property <bool> public-entry: !forced && (!can-private || visibility == 1);
+    spacing: 13px;
+
+    FormField { title: "用途预设";
+        HorizontalLayout { spacing: 7px;
+            for item[index] in [
+                { title: "本地网站", service: "WEB", port: "3000" },
+                { title: "SSH 终端", service: "SSH", port: "22" },
+                { title: "远程桌面", service: "RDP", port: "3389" },
+                { title: "自定义 TCP", service: "TCP", port: "" }
+            ]: PresetTile {
+                name: item.title; service: item.service; chosen: root.preset == index;
+                hint: item.port == "" ? "手动填写" : "端口 " + item.port;
+                available: !root.busy;
+                invoke => {
+                    // 切换用途保留设备、名称及访问方式。切回 TCP 时移除 HTTP 专属子域名。
+                    if root.kind != 0 { root.port = ""; }
+                    root.kind = 0; root.preset = index;
+                    if item.port != "" { root.target = "127.0.0.1:" + item.port; }
+                }
+            }
+        }
+    }
+    Rectangle { height: 1px; background: Skin.line; }
+    HorizontalLayout { spacing: 14px;
+        FormField { title: "隧道名称";
+            LineEdit { height: 30px; text <=> root.field-name; accessible-label: "隧道名称"; placeholder-text: "例如：书房远程桌面"; enabled: !root.busy; accepted => { root.submit(); } }
+        }
+        FormField { title: "所属设备";
+            if root.choose-device: ChoiceField { height: 30px; model: root.devices; current-index <=> root.device; accessible-label: "所属设备"; enabled: !root.busy; }
+            if !root.choose-device: Label { text: root.devices[root.device]; }
+        }
+    }
+    HorizontalLayout { spacing: 14px;
+        FormField { title: "目标地址";
+            LineEdit { height: 30px; text <=> root.target; accessible-label: "目标地址"; placeholder-text: "127.0.0.1:3000"; enabled: !root.busy;
+                edited => { root.preset = root.kind == 0 ? 3 : -1; }
+                accepted => { root.submit(); }
+            }
+        }
+        FormField { title: "协议";
+            ChoiceField { height: 30px; model: ["TCP", "HTTP"]; current-index <=> root.kind; accessible-label: "协议"; enabled: !root.busy;
+                selected(_) => { root.port = ""; root.preset = self.current-index == 0 ? 3 : -1; }
+            }
+        }
+    }
+    access-row := HorizontalLayout { spacing: 14px;
+        if root.can-private: FormField { title: "访问方式";
+            if root.forced: Label { text: "整台设备仅本人访问"; }
+            if !root.forced: ChoiceField { height: 30px; model: ["仅本人访问", "公开"]; current-index <=> root.visibility; accessible-label: "访问方式"; enabled: !root.busy; }
+        }
+        if root.public-entry: FormField { title: root.kind == 1 ? "子域名" : "公开端口";
+            LineEdit { height: 30px; text <=> root.port; accessible-label: root.kind == 1 ? "子域名" : "公开端口"; enabled: !root.busy;
+                placeholder-text: root.kind == 1 ? "例如：work" : root.port-hint; accepted => { root.submit(); }
+            }
+        }
+        // 私密模式没有公开入口，保留空列以对齐上方的目标地址。
+        if !root.public-entry: Rectangle { width: (access-row.width - 14px) / 2; }
+    }
+}

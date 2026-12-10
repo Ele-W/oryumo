@@ -17,6 +17,11 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// lockLoginFile 持有一个字节的独占锁，文件关闭后自动释放。
+func lockLoginFile(file *os.File) error {
+	return windows.LockFileEx(windows.Handle(file.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, &windows.Overlapped{})
+}
+
 // currentSID 从操作系统当前令牌读取身份，不使用环境变量或用户名拼接权限。
 func currentSID() (string, error) {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()

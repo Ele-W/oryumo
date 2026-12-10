@@ -5,7 +5,11 @@ package localagent
 import (
 	"context"
 	"errors"
+	"os"
 )
+
+// lockLoginFile 在不支持凭据存储的平台直接报告不可用。
+func lockLoginFile(*os.File) error { return errors.New("当前系统不支持登录凭据存储") }
 
 // 其他平台暂不提供伪装的 IPC 或明文凭据回退，等待相应系统集成实现。
 func secureDirectory(string) error       { return errors.New("当前构建未包含桌面后台") }

@@ -1,0 +1,43 @@
+import { Skin, Label, Note } from "desktop-controls.slint";
+
+// 编辑面板的输入框使用统一尺寸与焦点边框，文本输入、选区、剪贴板和中文输入法仍由 Slint 处理。
+export component EditorInput inherits Rectangle {
+    in-out property <string> text;
+    in property <string> input-label;
+    in property <string> placeholder;
+    in property <bool> read-only;
+    in property <bool> enabled: true;
+    callback accepted();
+    min-width: 0px; horizontal-stretch: 1; height: 42px;
+    border-radius: 9px; border-width: editor.has-focus ? 2px : 1px;
+    border-color: editor.has-focus ? Skin.accent : Skin.line;
+    background: read-only ? Skin.hover : Skin.surface;
+    opacity: enabled ? 1 : 0.55;
+    forward-focus: editor;
+    // 内边距也可聚焦；文本控件位于点击层之上，拖选文字不会被覆盖。
+    TouchArea { enabled: root.enabled; clicked => { editor.focus(); } }
+    if root.text.is-empty: Label {
+        x: 13px; y: 0px; width: parent.width - 26px; height: parent.height;
+        text: root.placeholder; color: Skin.muted; font-size: 13px;
+        accessible-role: none;
+    }
+    editor := TextInput {
+        x: 13px; y: 0px; width: max(0px, parent.width - 26px); height: parent.height;
+        text <=> root.text; enabled: root.enabled; read-only: root.read-only;
+        single-line: true; vertical-alignment: center; font-size: 14px;
+        color: root.read-only ? Skin.secondary : Skin.ink;
+        selection-background-color: Skin.fill; selection-foreground-color: Skin.on-fill;
+        accessible-label: root.input-label;
+        accepted => { root.accepted(); }
+    }
+}
+
+// 字段名称、输入框和补充说明始终纵向排列，窄面板和高 DPI 下不会压缩标签或截断长地址。
+export component EditorField inherits VerticalLayout {
+    in property <string> title;
+    in property <string> hint;
+    spacing: 7px; horizontal-stretch: 1; min-width: 0px;
+    Label { text: root.title; font-size: 13px; font-weight: 600; height: 20px; }
+    @children
+    if !root.hint.is-empty: Text { text: root.hint; wrap: word-wrap; color: Skin.muted; font-size: 11px; }
+}

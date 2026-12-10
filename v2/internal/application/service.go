@@ -18,20 +18,33 @@ import (
 
 // Service 是管理用例入口，后续接入 Engine 时仍保留本层的资源校验。
 type Service struct {
-	Store  *repository.Store
-	Policy domain.Policy
-	Engine engine.Engine
-	Notify func()
+	// visitors 由同一服务的 HTTP 与 HTTPS 管理入口共享。
+	visitors visitorSessions
+	Store    *repository.Store
+	Policy   domain.Policy
+	Engine   engine.Engine
+	Notify   func()
 }
 
 // 静态正则只编译一次；域名标签禁止点号，不能借输入逃出账户命名空间。
 var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,47}$`)
+
+// 草稿标识仅用于在当前账户内去重，服务器始终生成独立的隧道标识。
+var draftKeyPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var labelPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// Credentials 限制密码为 bcrypt 支持的字节长度，避免静默截断和过大输入。
+// Credentials 统一校验开户用户名及密码，密码长度按 Unicode 字符计算。
 func Credentials(username, password string) error {
-	if !usernamePattern.MatchString(username) || len(password) < 12 || len(password) > 72 {
-		return fmt.Errorf("%w：用户名需为 3–48 位字母、数字或 _.-；密码需为 12–72 字节", domain.ErrInvalid)
+	if !usernamePattern.MatchString(username) {
+		return fmt.Errorf("%w：用户名需为 3–48 位字母、数字或 _.-", domain.ErrInvalid)
+	}
+	return validatePassword(password)
+}
+
+// validatePassword 在开户、重置和本人改密时复用同一正式密码规则。
+func validatePassword(password string) error {
+	if utf8.RuneCountInString(password) < 8 {
+		return fmt.Errorf("%w：密码至少需要 8 个字符", domain.ErrInvalid)
 	}
 	return nil
 }
@@ -108,29 +121,32 @@ func (s *Service) CreateDevice(ctx context.Context, owner, nameValue, platform s
 
 // CreateTunnel 从管理员策略构造入口，不能由用户传入完整公网地址或所有者。
 func (s *Service) CreateTunnel(ctx context.Context, owner string, in domain.TunnelInput) (domain.Tunnel, error) {
-	if !name(in.Name) || !target(in.Target) || len(in.DeviceID) != 64 {
+	if !name(in.Name) || !target(in.Target) || len(in.DeviceID) != 64 || (in.RequestID != "" && !draftKeyPattern.MatchString(in.RequestID)) {
 		return domain.Tunnel{}, fmt.Errorf("%w：请检查名称、设备与本地目标（主机:端口）", domain.ErrInvalid)
 	}
 	var endpoint string
 	switch in.Protocol {
 	case "tcp":
-		if in.PublicPort < s.Policy.PortMin || in.PublicPort > s.Policy.PortMax || in.Subdomain != "" {
+		// 零表示由仓储在创建事务中分配，显式端口仍需校验服务器策略。
+		if (in.PublicPort != 0 && (in.PublicPort < s.Policy.PortMin || in.PublicPort > s.Policy.PortMax)) || in.Subdomain != "" {
 			return domain.Tunnel{}, fmt.Errorf("%w：端口必须来自服务器允许范围", domain.ErrInvalid)
 		}
 		endpoint = net.JoinHostPort(s.Policy.PublicHost, strconv.Itoa(in.PublicPort))
 	case "http":
-		if s.Policy.DomainSuffix == "" || !labelPattern.MatchString(in.Subdomain) || in.PublicPort != 0 {
+		if (in.Subdomain != "" && !labelPattern.MatchString(in.Subdomain)) || in.PublicPort != 0 {
 			return domain.Tunnel{}, fmt.Errorf("%w：尚未配置 HTTP 域名后缀，或子域名格式错误", domain.ErrInvalid)
 		}
 		// 完整账户标识拆成两个 DNS 标签，既保持命名空间唯一，也符合单标签 63 字符限制。
 		if len(owner) != 64 {
 			return domain.Tunnel{}, domain.ErrInvalid
 		}
-		endpoint = in.Subdomain + "." + owner[:32] + "." + owner[32:] + "." + s.Policy.DomainSuffix
+		if in.Subdomain != "" && s.Policy.DomainSuffix != "" {
+			endpoint = in.Subdomain + "." + owner[:32] + "." + owner[32:] + "." + s.Policy.DomainSuffix
+		}
 	default:
 		return domain.Tunnel{}, fmt.Errorf("%w：首阶段仅接受 TCP 和 HTTP 配置", domain.ErrInvalid)
 	}
-	t, err := s.Store.CreateTunnel(ctx, owner, in, endpoint, s.Policy.TunnelLimit)
+	t, err := s.Store.CreateTunnel(ctx, owner, in, endpoint, s.Policy)
 	if err == nil && s.Notify != nil {
 		s.Notify()
 	}
@@ -154,22 +170,59 @@ func (s *Service) UpdateTunnel(ctx context.Context, owner, id string, in domain.
 	return t, err
 }
 
+// RenewEnrollment 在返回新的一次性密钥前，收回原身份占用的控制与数据连接。
+func (s *Service) RenewEnrollment(ctx context.Context, owner, id string) (string, error) {
+	code, err := s.Store.RenewEnrollment(ctx, owner, id)
+	if err == nil {
+		s.refreshDeviceAccess(id)
+	}
+	return code, err
+}
+
+// SetDevicePaused 在数据库提交后同步执行连接许可变更，保留所有隧道的期望状态。
+func (s *Service) SetDevicePaused(ctx context.Context, owner, id string, paused bool) error {
+	if err := s.Store.SetDevicePaused(ctx, owner, id, paused); err != nil {
+		return err
+	}
+	s.refreshDeviceAccess(id)
+	return nil
+}
+
 // RevokeDevice 先完成持久化撤销，再同步断开对应控制与数据连接。
 func (s *Service) RevokeDevice(ctx context.Context, owner, id string) error {
 	if err := s.Store.RevokeDevice(ctx, owner, id); err != nil {
 		return err
 	}
+	s.refreshDeviceAccess(id)
+	return nil
+}
+
+// DeleteDevice 提交资源删除后同步收回控制连接和转发入口，再返回成功。
+func (s *Service) DeleteDevice(ctx context.Context, owner, id string) error {
+	if err := s.Store.DeleteDevice(ctx, owner, id); err != nil {
+		return err
+	}
+	s.refreshDeviceAccess(id)
+	return nil
+}
+
+// refreshDeviceAccess 使设备权限变更立即作用于在线会话，并唤醒调和器更新隧道运行回执。
+func (s *Service) refreshDeviceAccess(id string) {
 	if s.Engine != nil {
-		s.Engine.DisconnectDevice(id)
+		s.Engine.DisconnectUnauthorizedDevice(id)
 	}
 	if s.Notify != nil {
 		s.Notify()
 	}
-	return nil
 }
 
 // TunnelView 补充用户可以复制的完整访问地址，HTTP 公网端口可与内部监听不同。
 func (s *Service) TunnelView(t domain.Tunnel) domain.Tunnel {
+	if t.Private {
+		// 私密资源的保留端口不能作为快捷入口。
+		t.PublicEndpoint, t.AccessURL = "", ""
+		return t
+	}
 	if t.Protocol == "http" {
 		host := t.PublicEndpoint
 		if s.Policy.HTTPPort != 80 {

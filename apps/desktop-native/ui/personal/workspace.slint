@@ -1,0 +1,328 @@
+import { UpdateSheet } from "update-sheet.slint";
+import { SettingsSheet } from "settings-sheet.slint";
+import { MaintenanceSheet, Maintenance } from "maintenance-sheet.slint";
+export { Maintenance }
+import { SidebarHeader, ScopeNavigation, WorkspaceToolbar, ViewSwitch, WorkspaceCaption } from "navigation.slint";
+import { Palette, ScrollView } from "std-widgets.slint";
+import { Theme, Icon } from "../components.slint";
+import { Skin, Label, Note, Hit, Action, Segment, ServiceMark, StateMark, DevicesArt, Avatar } from "desktop-controls.slint";
+import { TaskSheet } from "task-sheet.slint";
+
+// 标识用于跨设备区分同名服务；单个账户驱动侧栏、主列表和检查器。
+export struct DeviceItem { id: string, name: string, detail: string, online: bool, total: int }
+export struct TunnelItem { id: string, name: string, device: string, kind: string, status: string, tone: color, target: string, endpoint: string, favorite: bool, draft: bool, locked: bool, enabled: bool }
+
+// 导航和表格使用不同的选区样式，键盘焦点始终独立可见。
+component Selectable inherits Hit {
+    in property <bool> chosen;
+    border-radius: 9px; border-width: self.focused ? 1px : 0px; border-color: Skin.accent;
+    background: chosen ? Skin.selection : self.hover ? Skin.hover : transparent;
+}
+
+// 卡片的选区与操作按钮分开命中，快速打开和详情始终绑定本卡片的隧道标识。
+component TunnelCard inherits Rectangle {
+    in property <TunnelItem> tunnel;
+    in property <bool> chosen;
+    in property <bool> busy;
+    callback pick(); callback open(); callback details();
+    min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+    height: 122px; border-radius: 11px; border-width: 1px;
+    background: chosen ? Skin.selection : header.hover ? Skin.hover : Skin.panel;
+    border-color: header.focused ? Skin.accent : chosen ? Skin.selection-line : Skin.dark ? Skin.line : transparent;
+    // 两行分别承担识别和定位；长设备名省略时仍为右侧的完整状态文字预留空间。
+    header := Hit { x: 0px; y: 0px; width: root.width; height: 76px; name: root.tunnel.name + "，" + root.tunnel.device + "，" + root.tunnel.status;
+    accessible-description: root.tunnel.kind + "，目标 " + root.tunnel.target; invoke => { root.pick(); }
+    HorizontalLayout { padding-left: 14px; padding-right: 17px; spacing: 10px;
+        Rectangle { width: 32px;
+            ServiceMark { kind: root.tunnel.kind; size: 32px; y: (parent.height - self.height)/2; }
+        }
+        VerticalLayout { alignment: center; spacing: 5px; horizontal-stretch: 1;
+            Label { text: root.tunnel.name; font-size: 15px; font-weight: 650; }
+            Rectangle { height: 18px;
+                owner := Note { width: max(0px, min(self.preferred-width, parent.width - health.width - 15px));
+                    x: 0px; text: root.tunnel.device; font-size: 12px; }
+                Rectangle { x: owner.width + 6px; y: 8px; width: 2px; height: 2px; border-radius: 1px; background: Skin.muted; }
+                health := Note { x: owner.width + 14px; width: self.preferred-width; text: root.tunnel.status; font-size: 12px;
+                    color: root.tunnel.status == "目标异常" || root.tunnel.status == "设备离线" ? Skin.state-color(root.tunnel.tone) : Skin.muted; }
+            }
+        }
+    }
+    }
+    HorizontalLayout { y: 79px; height: 29px; padding-left: 12px; padding-right: 12px; spacing: 7px;
+        Action { name: "快速打开"; height: 29px; horizontal-stretch: 1;
+            glyph: @image-url("../assets/icons/ExternalLink.svg"); available: !Skin.modal && !root.busy && !root.tunnel.draft && root.tunnel.status == "运行中";
+            opacity: self.available ? 1 : 0.45;
+            accessible-description: root.tunnel.kind == "RDP" ? "打开系统远程桌面" : root.tunnel.kind == "SSH" ? "打开 SSH 终端" : root.tunnel.kind == "WEB" ? "在浏览器打开网页" : "获取或复制访问入口";
+            invoke => { root.open(); }
+        }
+        Action { name: "详情"; height: 29px; available: !Skin.modal && !root.busy; invoke => { root.details(); } }
+    }
+}
+
+// 侧栏管理连接范围，单行工具栏仅处理当前视图。
+export component Workspace inherits Window {
+    // 仅在系统标题栏成功扩展时为页面标题行留出空间。
+    in property <length> caption-height;
+    in property <string> available-version; in property <string> app-version; callback close-window();
+    private property <length> sidebar-width: 206px;
+    title: "Oryumo Connect · 隧道工作台";
+    icon: @image-url("../../../../packages/branding/assets/oryumo-mark.png");
+    preferred-width: 1160px; preferred-height: 720px; min-width: 944px; min-height: 575px;
+    default-font-family: "Microsoft YaHei UI"; background: Skin.surface;
+    in property <[DeviceItem]> devices;
+    in property <[TunnelItem]> tunnels;
+    in property <TunnelItem> selected;
+    in property <string> scope; in property <string> heading;
+    in property <string> account-note; in property <int> total; in property <int> favorites;
+    in property <int> filter-index; in property <[string]> filters;
+    in property <bool> needs-enrollment;
+    // 新接口的入口由登录会话返回的服务端能力决定。
+    // 服务端声明支持后才启用登录会话与私密访问设置。
+    in property <[bool]> forced-devices; in property <bool> can-private; in property <bool> device-private; in-out property <int> form-visibility;
+    in property <bool> can-rename; in property <bool> can-delete;
+    in property <string> feedback; in-out property <string> mode: "detail"; in property <string> report;
+    in-out property <string> query; in property <[string]> options;
+    in-out property <int> form-device; in-out property <int> form-kind;
+    in-out property <string> form-name; in-out property <string> form-target; in-out property <string> form-port;
+    // 详情编辑和新建共用公开字段，启用状态与原始版本一起提交。
+    in-out property <bool> form-enabled;
+    in-out property <string> error;
+    callback set-scope(string); callback set-filter(int); callback search(string);
+    callback pick(string); callback action(string); callback save();
+    // 记住登录是本次表单的显式选择，资源面板由服务端能力决定。
+    in-out property <bool> remember-login;
+    in property <bool> can-traffic; in property <bool> can-logins;
+    in property <bool> signed-in;
+    // 刷新只占用列表按钮，搜索和切换视图仍可使用。
+    in property <bool> refreshing;
+    // 外观是本机偏好。原生输入框和下拉框与自绘面板同时切换明暗模式。
+    in property <int> saved-theme-mode; in property <string> saved-accent;
+    in property <bool> appearance-pending; in property <string> appearance-error;
+    in-out property <color> theme-accent <=> Theme.accent;
+    in-out property <color> accent-on-fill <=> Theme.accent-text;
+    in-out property <color> accent-on-light <=> Skin.accent-on-light;
+    in-out property <color> accent-on-dark <=> Skin.accent-on-dark;
+    private property <bool> resolved-dark: Skin.dark;
+    changed resolved-dark => { Theme.dark = root.resolved-dark; }
+    callback save-appearance(int, string);
+    callback apply-scheme(int);
+    apply-scheme(mode) => {
+        Palette.color-scheme = mode == 1 ? ColorScheme.light : mode == 2 ? ColorScheme.dark : ColorScheme.unknown;
+        Theme.dark = Skin.dark;
+    }
+    in property <bool> busy;
+    in property <string> account-name;
+    in property <string> sync-state;
+    in-out property <string> login-server;
+    in-out property <string> login-name;
+    in-out property <string> login-password;
+    in property <string> port-hint;
+    // 卡片是正式工作台的初始布局，用户可以随时切回列表。
+    // 视图偏好只属于当前窗口，切换设备、搜索及登录同步都沿用当前模式。
+    private property <bool> card-view: true;
+    // 自启表单的已保存值用于判定能否提交；布局切换直接复用工具栏的当前值。
+    in-out property <int> startup-index;
+    in property <int> saved-startup-index;
+    in property <bool> startup-ready;
+    in property <bool> startup-needs-update;
+    changed mode => { Skin.modal = root.mode != "detail" || root.busy; }
+    changed busy => { Skin.modal = root.mode != "detail" || root.busy; }
+    // 侧栏贯穿窗口全高，品牌、主导航、设备与账户共享一条左侧边界。
+    if root.caption-height > 0px: WorkspaceCaption {
+        y: 0px; width: root.width; height: root.caption-height;
+        sidebar-width: root.sidebar-width; available-version: root.available-version; maximized: root.maximized;
+        action(a) => { root.action(a); } minimize => { root.minimized = true; }
+        maximize => { root.maximized = !root.maximized; } close => { root.close-window(); }
+    }
+    HorizontalLayout { spacing: 0px;
+        y: root.caption-height; height: root.height - root.caption-height;
+        Rectangle { width: root.sidebar-width; background: Skin.sidebar;
+            VerticalLayout { spacing: 0px;
+                if root.caption-height == 0px: SidebarHeader { }
+                // 融合标题栏已显示品牌，侧栏从工作区入口直接开始。
+                if root.caption-height > 0px: Rectangle { height: 14px; }
+                VerticalLayout { padding-left: 13px; padding-right: 13px; padding-top: 6px; padding-bottom: 12px; spacing: 4px;
+                ScopeNavigation { total: root.total; favorites: root.favorites; selected-index: root.scope == "all" ? 0 : root.scope == "favorites" ? 1 : -1;
+                    select(i) => { root.set-scope(i == 0 ? "all" : "favorites"); }
+                }
+                Rectangle { height: 16px; }
+                HorizontalLayout { height: 28px;
+                    Note { text: root.signed-in ? "我的设备" : "本机设备"; font-weight: 600; }
+                    Rectangle { horizontal-stretch: 1; }
+                    // 即使访客已有草稿，也可随时导入接入配置来绑定本机。
+                    Action { name: root.signed-in ? "接入设备" : "导入配置"; glyph: @image-url("../assets/icons/Plus.svg"); height: 26px; width: 104px; quiet: true; invoke => { root.action(root.signed-in ? "device" : "import-config"); } }
+                }
+                ScrollView { horizontal-scrollbar-policy: always-off;
+                    VerticalLayout { alignment: start; spacing: 3px;
+                        for dev in root.devices: Selectable { height: 52px; chosen: root.scope == dev.id; name: dev.name + "，" + dev.detail; invoke => { root.set-scope(dev.id); }
+                            HorizontalLayout { padding-left: 9px; padding-right: 9px; spacing: 9px;
+                                Rectangle { width: 22px;
+                                    Icon { height: 22px; width: 22px; y: (parent.height - self.height)/2; glyph: @image-url("../assets/icons/Monitor.svg"); icon-size: 18px; tone: dev.online ? Skin.accent : Skin.muted; }
+                                    Rectangle { x: 15px; y: parent.height/2 + 2px; width: 8px; height: 8px; border-radius: 4px; background: dev.online ? Skin.success : Skin.muted; border-width: 1px; border-color: Skin.surface; }
+                                }
+                                VerticalLayout { alignment: center; spacing: 2px; horizontal-stretch: 1; Label { text: dev.name; font-size: 13px; } Note { text: dev.detail; font-size: 10px; } }
+                                Note { text: dev.total; width: 16px; horizontal-alignment: right; }
+                            }
+                        }
+                    }
+                }
+                Rectangle { height: 1px; background: Skin.line; }
+                // 使用系统原生顶栏的平台从侧栏进入设置，避免失去入口。
+                if root.can-traffic: Action { name: "流量统计"; glyph: @image-url("../assets/icons/Activity.svg"); quiet: true; invoke => { root.action("traffic"); } }
+                if root.caption-height == 0px: Action { name: "偏好设置"; glyph: @image-url("../assets/icons/Settings.svg"); quiet: true; invoke => { root.action("settings"); } }
+                Hit { height: 54px; name: root.signed-in ? "账户设置" : "登录账户"; invoke => { root.action("account"); }
+                    background: self.hover ? Skin.hover : transparent; border-radius: 8px;
+                    HorizontalLayout { padding-left: 5px; padding-right: 6px; spacing: 9px;
+                        Rectangle { width: 34px; Avatar { personal: root.signed-in; y: (parent.height - self.height)/2; } }
+                        VerticalLayout { alignment: center; spacing: 2px; horizontal-stretch: 1;
+                            Label { text: root.signed-in ? root.account-name : "尚未登录"; font-weight: 650; }
+                            Note { text: root.signed-in ? "个人账户" : "仅此电脑"; }
+                        }
+                        Label { text: "›"; color: Skin.muted; font-size: 19px; }
+                    }
+                }
+                // 版本跟随实际构建产物，离线、未登录和切换设备时都保持可见。
+                Note { text: "当前版本  v" + root.app-version; height: 24px; font-size: 10px; }
+            }
+        }
+        }
+        Rectangle { width: 1px; background: Skin.line; }
+        VerticalLayout { spacing: 0px;
+            WorkspaceToolbar { show-refresh: true; refreshing: root.refreshing; can-private: root.can-private && root.scope != "all" && root.scope != "favorites"; device-private: root.device-private; heading: root.heading; query <=> root.query;
+                editable: root.mode == "detail"; can-rename: root.can-rename && root.scope != "all" && root.scope != "favorites";
+                action(a) => { root.action(a); } search(q) => { root.search(q); }
+            }
+            Rectangle { height: 1px; background: Skin.line; }
+            HorizontalLayout { spacing: 0px;
+                // 表格将设备独立成列，查看同名服务时可以直接横向核对。
+                VerticalLayout { padding-left: 21px; padding-right: 21px; padding-top: 20px; padding-bottom: 10px; spacing: 12px; horizontal-stretch: 1;
+                    // 本地工作区仅在总览显示一次同步入口，已登录时将空间留给列表。
+                    if !root.signed-in && root.scope == "all": Rectangle {
+                        height: 88px; border-radius: 12px; clip: true;
+                        background: Skin.dark ? Skin.surface : @linear-gradient(100deg, Skin.selection 0%, Skin.selection 62%, Skin.panel 100%);
+                        border-width: 1px; border-color: Skin.line;
+                        HorizontalLayout { padding-left: 14px; padding-right: 16px; spacing: 12px;
+                            Rectangle { width: 92px; DevicesArt { x: -6px; y: (parent.height - self.height)/2 + 3px; } }
+                            VerticalLayout { alignment: center; spacing: 5px; horizontal-stretch: 1;
+                                Label { text: "连接其他设备"; font-size: 17px; font-weight: 650; }
+                                Text { text: "登录后自动同步设备与隧道。"; color: Skin.secondary; font-size: 12px; wrap: word-wrap; }
+                            }
+                            Rectangle { width: 68px; Action { y: (parent.height - self.height)/2; width: 68px; name: "登录"; invoke => { root.action("account"); } } }
+                        }
+                    }
+                    HorizontalLayout { height: 32px; spacing: 6px;
+                        Rectangle { width: tabs.preferred-width; background: Skin.hover; border-radius: 9px;
+                            tabs := HorizontalLayout { padding: 3px; spacing: 2px;
+                                for filter[i] in root.filters: Segment { name: filter; chosen: root.filter-index == i; invoke => { root.set-filter(i); } }
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        ViewSwitch { card-view <=> root.card-view; }
+                    }
+                    VerticalLayout { spacing: 0px;
+                        if !root.card-view: HorizontalLayout { padding-left: 10px; padding-right: 16px; height: 32px; spacing: 8px;
+                            Note { text: "隧道名称"; horizontal-stretch: 1; } Note { text: "所属设备"; width: 122px; } Note { text: "状态"; width: 63px; }
+                        }
+                        if !root.card-view: Rectangle { height: 1px; background: Skin.line; }
+                        // 新安装可直接使用服务端导出的文件接入；筛选和收藏的空状态各自说明原因。
+                        if root.tunnels.length == 0: Rectangle {
+                            VerticalLayout { alignment: center; spacing: 12px;
+                                Label { text: !root.query.is-empty || root.filter-index != 0 ? "没有匹配的隧道" : root.scope == "favorites" ? "暂无收藏的连接" : root.needs-enrollment ? "接入这台电脑，即可查看本机隧道" : "暂无隧道"; horizontal-alignment: center; color: Skin.muted; }
+                                if root.needs-enrollment && root.scope != "favorites" && root.query.is-empty && root.filter-index == 0: HorizontalLayout {
+                                    alignment: center; Action { name: "导入接入配置"; invoke => { root.action("import-config"); } }
+                                }
+                            }
+                        }
+                        if root.tunnels.length > 0 && !root.card-view: ScrollView { horizontal-scrollbar-policy: always-off;
+                            VerticalLayout { alignment: start; spacing: 1px; padding-top: 4px; padding-bottom: 4px;
+                                for t in root.tunnels: Rectangle { height: 82px; border-radius: 9px; background: root.selected.id == t.id ? Skin.selection : transparent;
+                                Selectable { x: 0px; y: 0px; width: parent.width; name: t.name + "，" + t.device + "，" + t.status; chosen: root.selected.id == t.id; height: 44px; invoke => { root.pick(t.id); }
+                                    HorizontalLayout { padding-left: 9px; padding-right: 16px; spacing: 8px;
+                                        Rectangle { width: 32px; ServiceMark { kind: t.kind; y: (parent.height - self.height)/2; } }
+                                        VerticalLayout { alignment: center; spacing: 1px; horizontal-stretch: 1;
+                                            Label { text: t.name; font-weight: 600; } Note { text: t.kind; font-size: 10px; }
+                                        }
+                                        Label { text: t.device; width: 122px; font-size: 12px; color: Skin.secondary; }
+                                        StateMark { width: 63px; value: t.status; tone: Skin.state-color(t.tone); }
+                                    }
+                                }
+                                HorizontalLayout { y: 46px; height: 27px; padding-left: 49px; padding-right: 12px; spacing: 7px;
+                                    Note { text: t.target; horizontal-stretch: 1; }
+                                    Action { name: "快速打开"; height: 27px; available: !Skin.modal && !root.busy && !t.draft && t.status == "运行中"; opacity: self.available ? 1 : 0.45; invoke => { root.pick(t.id); root.action("open"); } }
+                                    Action { name: "详情"; height: 27px; available: !Skin.modal && !root.busy; invoke => { root.pick(t.id); root.action("details"); } }
+                                }
+                                }
+                            }
+                        }
+                        // 列数根据内容区实际宽度变化。末行保留空列，使少量结果的卡宽与满行一致。
+                        if root.card-view && root.tunnels.length > 0: Rectangle {
+                            min-width: 0px; vertical-stretch: 1;
+                            grid := ScrollView {
+                                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                                horizontal-scrollbar-policy: always-off;
+                                private property <int> columns: self.width >= 800px ? 3 : self.width >= 485px ? 2 : 1;
+                                VerticalLayout { alignment: start; padding: 2px; padding-right: 12px; spacing: 9px;
+                                    for row in ceil(root.tunnels.length / grid.columns): HorizontalLayout {
+                                        spacing: 9px;
+                                        for col in min(grid.columns, root.tunnels.length - row * grid.columns): TunnelCard {
+                                            tunnel: root.tunnels[row * grid.columns + col]; chosen: root.selected.id == self.tunnel.id;
+                                            busy: root.busy; pick => { root.pick(self.tunnel.id); }
+                                            open => { root.pick(self.tunnel.id); root.action("open"); }
+                                            details => { root.pick(self.tunnel.id); root.action("details"); }
+                                        }
+                                        for unused in max(0, (row + 1) * grid.columns - root.tunnels.length): Rectangle {
+                                            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: Skin.line; }
+            HorizontalLayout { height: 28px; padding-left: 18px; padding-right: 16px; spacing: 10px;
+                Note { text: root.feedback; horizontal-stretch: 1; }
+                if root.signed-in: StateMark { width: 82px; value: root.sync-state; tone: root.sync-state == "已同步" ? Skin.success : Skin.warning; }
+                Note { text: root.signed-in ? root.account-note : "未登录  ·  本机模式"; }
+            }
+        }
+    }
+    // 弹层覆盖当前窗口，背景控件仅展示上下文，关闭后恢复原范围。
+    if root.mode == "update": UpdateSheet {
+        y: root.caption-height; height: root.height - root.caption-height;
+        version: root.app-version; available-version: root.available-version; report: root.report;
+        busy: root.busy; preview: false; action(a) => { root.action(a); }
+    }
+    if root.mode == "settings": SettingsSheet {
+        y: root.caption-height; height: root.height - root.caption-height;
+        saved-theme-mode: root.saved-theme-mode; saved-accent: root.saved-accent;
+        appearance-pending: root.appearance-pending; appearance-error: root.appearance-error;
+        save-appearance(mode, color) => { root.save-appearance(mode, color); }
+        card-view <=> root.card-view; startup-index <=> root.startup-index;
+        saved-startup-index: root.saved-startup-index; startup-ready: root.startup-ready;
+        needs-update: root.startup-needs-update; busy: root.busy; error: root.error;
+        action(a) => { root.action(a); }
+    }
+    if root.mode == "maintenance": MaintenanceSheet {
+        y: root.caption-height; height: root.height - root.caption-height;
+        back => { root.action("back"); }
+    }
+    if root.mode != "detail" && root.mode != "update" && root.mode != "settings" && root.mode != "maintenance": TaskSheet {
+        y: root.caption-height; height: root.height - root.caption-height;
+        session-action(value) => { root.action(value); }
+        forced: root.forced-devices[root.form-device]; can-private: root.can-private; guest: !root.signed-in; visibility <=> root.form-visibility;
+        account-summary: root.devices.length + " 台设备  ·  " + root.total + " 条隧道";
+        busy: root.busy; account-name: root.account-name; port-hint: root.port-hint;
+        remember-login <=> root.remember-login; can-logins: root.can-logins;
+        login-server <=> root.login-server; login-name <=> root.login-name; login-password <=> root.login-password;
+        mode: root.mode; owner: root.selected.device; tunnel: root.selected.name;
+        entry-kind: root.selected.kind; entry-status: root.selected.status; entry-address: root.selected.endpoint;
+        entry-draft: root.selected.draft; entry-favorite: root.selected.favorite; entry-locked: root.selected.locked;
+        can-delete: root.can-delete; tunnel-enabled <=> root.form-enabled;
+        report: root.report; error: root.error; draft-form: (!root.signed-in && root.mode == "new") || (root.selected.draft && root.mode == "edit"); choose-device: root.mode == "new" && (root.scope == "all" || root.scope == "favorites");
+        options: root.options; device <=> root.form-device; kind <=> root.form-kind;
+        field-name <=> root.form-name; target <=> root.form-target; port <=> root.form-port;
+        dismiss => { root.action("back"); } submit => { root.save(); } remove => { root.action("confirm-delete"); }
+    }
+}
