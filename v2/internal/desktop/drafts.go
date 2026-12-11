@@ -29,6 +29,39 @@ type localDraft struct {
 	origin  string
 }
 
+// draftPublication 同时返回发布结果与仍保留的最新草稿版本，失败重试不会持有过期编辑版本。
+type draftPublication struct {
+	Published bool        `json:"published"`
+	Message   string      `json:"message,omitempty"`
+	Draft     *localDraft `json:"draft,omitempty"`
+}
+
+// publishDraftResult 在失败时回读已保存的草稿，窗口保留用户输入并更新乐观锁版本。
+func (a *App) publishDraftResult(id string, edits json.RawMessage) draftPublication {
+	err := a.publishDraft(id, edits)
+	if err == nil {
+		return draftPublication{Published: true}
+	}
+	result := draftPublication{Message: err.Error()}
+	db, readErr := a.draftStore(false)
+	if readErr != nil || db == nil {
+		return result
+	}
+	defer db.Close()
+	drafts, readErr := readDrafts(db)
+	if readErr != nil {
+		return result
+	}
+	for _, d := range drafts {
+		if d.RequestID == id {
+			d.Problem = result.Message
+			result.Draft = &d
+			break
+		}
+	}
+	return result
+}
+
 // draftStore 为各窗口共用同一个本机数据库。仅读取且从未建草稿时跳过建库。
 func (a *App) draftStore(create bool) (*sql.DB, error) {
 	path := filepath.Join(a.dir, "personal-drafts.db")

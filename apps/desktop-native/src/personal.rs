@@ -986,6 +986,29 @@ impl Controller {
         let awaiting =
             !r.snapshot.user.id.is_empty() && r.snapshot.tunnels.iter().any(|e| e.draft.is_some());
         self.data.replace(r.snapshot);
+        // 发布失败可能已经保存了编辑内容；更新冻结记录的版本，保留表单值供继续重试。
+        if !r.error.is_empty() && w.get_mode() == "edit" {
+            let key = self
+                .edit
+                .borrow()
+                .as_ref()
+                .filter(|e| e.draft.is_some())
+                .map(|e| e.key.clone());
+            let latest = key.and_then(|key| {
+                self.data
+                    .borrow()
+                    .tunnels
+                    .iter()
+                    .find(|e| e.key == key)
+                    .cloned()
+            });
+            if let Some(entry) = latest {
+                if entry.draft.as_ref().is_some_and(|d| d.locked) {
+                    w.set_mode("inspect".into());
+                }
+                self.edit.replace(Some(entry));
+            }
+        }
         w.set_sync_state(
             if r.synced && awaiting {
                 "待发布"

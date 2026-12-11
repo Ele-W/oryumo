@@ -187,7 +187,36 @@ pub fn run(
                 }
                 Command::Bridge(req) => {
                     // 设备管理返回 HTTP 业务回执，必须检查状态，不能把拒绝授权显示成保存成功。
-                    if req["operation"] == "device_request" {
+                    if req["operation"] == "publish_draft" {
+                        let id = req["argument"].as_str().unwrap_or_default().to_owned();
+                        let outcome: Value = b.call(req)?;
+                        if !outcome["draft"].is_null() {
+                            let draft: data::Draft =
+                                serde_json::from_value(outcome["draft"].clone())?;
+                            if let Some(entry) = current
+                                .tunnels
+                                .iter_mut()
+                                .find(|e| e.draft.as_ref().is_some_and(|d| d.request_id == id))
+                            {
+                                entry.tunnel.version = draft.version;
+                                entry.tunnel.name = draft.name.clone();
+                                entry.tunnel.target = draft.target.clone();
+                                entry.tunnel.enabled = draft.enabled;
+                                entry.tunnel.private = draft.private;
+                                entry.tunnel.last_error = draft.problem.clone();
+                                entry.draft = Some(draft);
+                            }
+                        }
+                        if outcome["published"] != true {
+                            return Err(crate::bridge::Failure::Message(
+                                outcome["message"]
+                                    .as_str()
+                                    .unwrap_or("草稿已保留，发布尚未完成")
+                                    .to_owned(),
+                            )
+                            .into());
+                        }
+                    } else if req["operation"] == "device_request" {
                         data::decode(b.call(req)?)?;
                     } else {
                         let _: Value = b.call(req)?;
