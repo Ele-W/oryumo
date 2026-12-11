@@ -206,7 +206,10 @@ func (e *Reverse) handshake(c net.Conn) {
 
 // StopTunnel 同步关闭公开监听和已建立的数据连接，保持数据库中的入口预留。
 func (e *Reverse) StopTunnel(id string) { e.opMu.Lock(); defer e.opMu.Unlock(); e.stopLocked(id) }
-func (e *Reverse) stopLocked(id string) {
+
+// removeRouteLocked 只隔离指定隧道的服务端入口和既有连接，不把单条配置异常扩大为整台设备断线。
+// 调用方必须持有生命周期锁；没有路由时 Agent 即便收到迟到配置，也无法对外提供未确认入口。
+func (e *Reverse) removeRouteLocked(id string) *route {
 	e.mu.Lock()
 	r := e.routes[id]
 	l := e.bindings[id]
@@ -218,6 +221,14 @@ func (e *Reverse) stopLocked(id string) {
 	}
 	if r != nil {
 		r.close()
+	}
+	return r
+}
+
+// stopLocked 用于明确的暂停、撤权与删除，保留同步关闭设备侧连接及失败时回收的严格语义。
+func (e *Reverse) stopLocked(id string) {
+	r := e.removeRouteLocked(id)
+	if r != nil {
 		// 同步通知设备侧关闭本地目标，不能只关闭服务端半边连接。
 		ctx, cancel := context.WithTimeout(e.ctx, 2*time.Second)
 		_, err := r.session.call(ctx, wire.Message{Kind: "stop", TunnelID: id, Version: r.config.Version})
@@ -333,8 +344,14 @@ func (e *Reverse) Apply(ctx context.Context, t domain.Tunnel, allowed bool) Resu
 		if result.Error == "target_unreachable" {
 			message = "本地目标无法连接，请检查服务和端口"
 		} else {
-			// 回执丢失时无法断言设备仍运行旧版本，主动断开并按最新快照重建。
-			e.disconnectLocked(t.DeviceID, s, "配置应用回执失败")
+			// 未知回执只能关闭本条不确定入口，不能误断同设备上的其他健康远程桌面。
+			// 不继续沿用旧路由，也不发布未确认的新路由；后续调和必须取得明确回执才能恢复。
+			e.removeRouteLocked(t.ID)
+			message = "本条隧道配置尚未确认，入口已隔离，正在重试"
+			if errors.Is(err, context.DeadlineExceeded) {
+				message = "本条隧道配置回执超时，入口已隔离，其他隧道继续运行"
+			}
+			log.Printf("隧道配置应用回执失败：device=%s，tunnel=%s，期望版本=%d，回执版本=%d，原因=%s", t.DeviceID, t.ID, t.Version, result.Version, connectionFailureClass(err))
 			previous = 0
 		}
 		return Result{State: "apply_failed", AppliedVersion: previous, Error: message}

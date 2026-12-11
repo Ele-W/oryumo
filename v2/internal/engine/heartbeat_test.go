@@ -16,6 +16,17 @@ import (
 
 // TestHeartbeatDuringSlowApplyKeepsExistingStream 模拟旧 Agent 同步探测离线目标加网络延迟，验证其他已建立连接不能被误断。
 func TestHeartbeatDuringSlowApplyKeepsExistingStream(t *testing.T) {
+	runSlowApplyKeepsExistingStream(t, 3500*time.Millisecond, 5*time.Second, false)
+}
+
+// TestApplyTimeoutKeepsOtherTunnelAndQuarantinesChangedRoute 模拟修改一条隧道时回执超时，健康连接保留而不确定入口必须关闭。
+func TestApplyTimeoutKeepsOtherTunnelAndQuarantinesChangedRoute(t *testing.T) {
+	runSlowApplyKeepsExistingStream(t, 350*time.Millisecond, 100*time.Millisecond, true)
+}
+
+// runSlowApplyKeepsExistingStream 共用真实控制通道与反向回显，分别验证慢探测和回执丢失的隔离行为。
+func runSlowApplyKeepsExistingStream(t *testing.T, probeDelay, applyBudget time.Duration, changedRoute bool) {
+	t.Helper()
 	token := strings.Repeat("a", 64)
 	backend, err := Start(Config{AgentListen: "127.0.0.1:0", PublicIP: "127.0.0.1",
 		AuthorizePublic: func(context.Context, domain.Tunnel, string) bool { return true },
@@ -56,8 +67,8 @@ func TestHeartbeatDuringSlowApplyKeepsExistingStream(t *testing.T) {
 			case "apply":
 				if message.Target == "slow.example:3389" {
 					close(blocked)
-					// 线上目标探测上限三秒，增加半秒模拟公网往返与系统调度，不能据此认为整台设备离线。
-					timer := time.NewTimer(3500 * time.Millisecond)
+					// 根据场景模拟较慢探测或超过本次操作预算的迟到回执，不能据此关闭其他隧道。
+					timer := time.NewTimer(probeDelay)
 					select {
 					case <-timer.C:
 					case <-ctx.Done():
@@ -126,9 +137,41 @@ func TestHeartbeatDuringSlowApplyKeepsExistingStream(t *testing.T) {
 	echo()
 	slow := tunnel
 	slow.ID, slow.Target, slow.Private = strings.Repeat("c", 64), "slow.example:3389", true
+	var uncertain net.Conn
+	if changedRoute {
+		// 先建立第二条公开入口，再修改它；超时后不能继续暴露版本尚未确认的旧连接。
+		probe, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		slow.PublicEndpoint = probe.Addr().String()
+		probe.Close()
+		initial := slow
+		initial.Private, initial.Target = false, "healthy.example:3389"
+		operation, done := context.WithTimeout(ctx, 2*time.Second)
+		value := backend.Apply(operation, initial, true)
+		done()
+		if value.State != "running" {
+			t.Fatal("待修改入口未建立", value)
+		}
+		uncertain, err = net.Dial("tcp", initial.PublicEndpoint)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer uncertain.Close()
+		uncertain.SetDeadline(time.Now().Add(time.Second))
+		if _, err = uncertain.Write([]byte("old")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = io.ReadFull(uncertain, make([]byte, 3)); err != nil {
+			t.Fatal(err)
+		}
+		slow.Private = false
+		slow.Version++
+	}
 	result := make(chan Result, 1)
 	go func() {
-		operation, done := context.WithTimeout(ctx, 5*time.Second)
+		operation, done := context.WithTimeout(ctx, applyBudget)
 		defer done()
 		result <- backend.Apply(operation, slow, true)
 	}()
@@ -145,6 +188,25 @@ func TestHeartbeatDuringSlowApplyKeepsExistingStream(t *testing.T) {
 		t.Fatal("慢目标探测导致健康设备心跳被误判离线")
 	}
 	echo()
+	if uncertain != nil {
+		uncertain.SetReadDeadline(time.Now().Add(time.Second))
+		if _, err := uncertain.Read(make([]byte, 1)); err == nil {
+			t.Fatal("回执超时后不确定的旧业务连接仍然开放")
+		}
+		if open, err := net.DialTimeout("tcp", slow.PublicEndpoint, 300*time.Millisecond); err == nil {
+			open.Close()
+			t.Fatal("回执超时后仍能连接不确定入口")
+		}
+		// 迟到的失败回执不会恢复入口；明确的新一次成功应用才允许重新开放。
+		slow.Target = "healthy.example:3389"
+		operation, done := context.WithTimeout(ctx, time.Second)
+		value := backend.Apply(operation, slow, true)
+		done()
+		if value.State != "running" || value.AppliedVersion != slow.Version {
+			t.Fatal("隔离后无法按当前配置安全恢复", value)
+		}
+		echo()
+	}
 }
 
 // TestHeartbeatRevocationDoesNotWaitForGrace 验证增加心跳容错不会延迟设备撤权，身份失效仍立即回收会话。
