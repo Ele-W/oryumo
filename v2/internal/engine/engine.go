@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"log"
 	"net"
 	"net/http"
 	"strconv"
@@ -364,13 +365,24 @@ func (e *Reverse) Ping(ctx context.Context) {
 	var checks sync.WaitGroup
 	for _, s := range list {
 		checks.Go(func() {
+			// 身份校验独立设置上限；数据库等待不能消耗后面的设备心跳回执预算。
 			check, cancel := context.WithTimeout(ctx, 3*time.Second)
 			_, err := e.config.Authenticate(check, s.token)
-			if err == nil {
-				_, err = s.call(check, wire.Message{Kind: "ping"})
-			}
 			cancel()
+			phase := "设备身份校验"
+			if err == nil {
+				// 已发行 Agent 同步探测目标最多需要三秒，心跳必须额外容纳公网往返及调度延迟。
+				// 八秒仍小于控制通道三十秒的读取上限，失联设备会继续按有限时间回收。
+				phase = "设备心跳回执"
+				check, cancel = context.WithTimeout(ctx, 8*time.Second)
+				_, err = s.call(check, wire.Message{Kind: "ping"})
+				cancel()
+			}
 			if err != nil {
+				// 只记录阶段和公开设备标识，禁止把设备令牌或来自设备的原始错误内容写入日志。
+				if ctx.Err() == nil {
+					log.Printf("设备连接检查失败：device=%s，阶段=%s，超时=%t", s.device, phase, errors.Is(err, context.DeadlineExceeded))
+				}
 				// 心跳针对采样时的会话；旧心跳失败不能断开刚接管的新连接。
 				e.opMu.Lock()
 				e.disconnectLocked(s.device, s)
