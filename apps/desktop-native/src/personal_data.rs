@@ -345,7 +345,11 @@ pub fn login(
 }
 
 /// 一次刷新先收集完整结果再替换界面，避免设备与隧道来自不同的刷新轮次。
-pub fn snapshot(bridge: &mut Bridge, base: &mut Snapshot) -> Result<Snapshot, Problem> {
+pub fn snapshot(
+    bridge: &mut Bridge,
+    base: &mut Snapshot,
+    reconnect: bool,
+) -> Result<Snapshot, Problem> {
     if base.hostname.is_empty() {
         let boot: Boot = bridge.call(json!({"operation":"boot"}))?;
         if base.user.id.is_empty() && boot.profile_saved {
@@ -353,6 +357,10 @@ pub fn snapshot(bridge: &mut Bridge, base: &mut Snapshot) -> Result<Snapshot, Pr
         }
         base.hostname = boot.hostname;
     }
+    // 先恢复独立设备后台，即使账号会话的在线校验失败，反向连接仍然应当尝试恢复。
+    let sources: Option<Vec<Source>> =
+        bridge.call(json!({"operation":"local_sources","enabled":reconnect}))?;
+    let sources = sources.unwrap_or_default();
     // 只有服务端重新确认票据后才加载个人数据，离线时保留凭据以便重试。
     if base.user.id.is_empty() {
         #[derive(Deserialize)]
@@ -379,16 +387,21 @@ pub fn snapshot(bridge: &mut Bridge, base: &mut Snapshot) -> Result<Snapshot, Pr
         hostname: base.hostname.clone(),
         ..Default::default()
     };
+    // 登录只控制账号资源读取；本机连接失败按来源保留，不能被成功读取的云端列表掩盖。
+    for source in &sources {
+        if let Some(error) = &source.error {
+            if !s.warning.is_empty() {
+                s.warning.push('\n');
+            }
+            s.warning.push_str(&format!("{}：{}", source.name, error));
+        }
+    }
     // 先提交可发布的草稿，再读取远端隧道；同一帧即可显示服务端分配的真实入口。
     let drafts: Vec<Draft> =
         bridge.call(json!({"operation":"drafts","enabled":s.capabilities.local_drafts,"confirm":s.capabilities.private_access}))?;
     if s.user.id.is_empty() {
-        let sources: Option<Vec<Source>> = bridge.call(json!({"operation":"local_sources"}))?;
-        for src in sources.unwrap_or_default() {
+        for src in sources {
             let owner = format!("local/{}/{}", src.server_id, src.workspace.device_id);
-            if let Some(e) = src.error {
-                s.warning.push_str(&format!("{}：{}  ", src.name, e));
-            }
             s.devices.push(Device {
                 id: owner.clone(),
                 name: src.name,

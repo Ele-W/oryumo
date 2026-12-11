@@ -43,6 +43,8 @@ func keyServerFixture(t *testing.T) (desktopnet.Profile, string, string, *engine
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { backend.Close() })
+	// 工作台的在线回执必须读取同一个真实引擎，才能验证刷新是否完成两端确认。
+	service.Engine = backend
 	server := httptest.NewUnstartedServer(nil)
 	origin := "http://" + server.Listener.Addr().String()
 	handler, err := api.New(service, api.Config{Origin: origin})

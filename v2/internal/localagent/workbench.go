@@ -89,15 +89,52 @@ func (m *Manager) handleWorkbench(req Request) Response {
 		}
 		return Response{Reply: &reply}
 	}
-	if req.Operation == "key-workspace" {
+	if req.Operation == "key-workspace" || req.Operation == "key-refresh" {
 		if saved == nil {
 			return Response{Error: "请先使用设备密钥接入此电脑"}
 		}
-		workspace, err := boundWorkspace(ctx, saved)
-		if err != nil {
-			return Response{Error: err.Error()}
+		if req.Operation == "key-refresh" {
+			// 手动刷新明确尝试恢复当前绑定；账号身份不参与，也不能更换或删除本机凭据。
+			m.operation.Lock()
+			m.start()
+			m.operation.Unlock()
 		}
-		return Response{Status: Status{Bound: true, Connected: connected}, Workspace: &workspace}
+		deadline := time.NewTimer(6 * time.Second)
+		ticker := time.NewTicker(125 * time.Millisecond)
+		defer deadline.Stop()
+		defer ticker.Stop()
+		var workspace domain.DeviceWorkspace
+		var checked bool
+		for {
+			m.mu.Lock()
+			ready := m.connected
+			m.mu.Unlock()
+			// 反向握手成功与服务端登记在线存在极短间隔，必须核对两端，不能使用启动前的远端快照。
+			if !checked || ready {
+				workspace, err = boundWorkspace(ctx, saved)
+				if err != nil {
+					return Response{Error: err.Error()}
+				}
+				checked = true
+			}
+			m.mu.Lock()
+			if m.bound == nil || m.bound.DeviceID != saved.DeviceID || m.bound.Token != saved.Token {
+				m.mu.Unlock()
+				return Response{Error: "本机设备身份已变更，请重新刷新"}
+			}
+			status := Status{Bound: true, Running: m.running, Connected: m.connected, Error: m.lastError}
+			m.mu.Unlock()
+			if req.Operation != "key-refresh" || (status.Connected && workspace.Connected) || !status.Running {
+				return Response{Status: status, Workspace: &workspace}
+			}
+			select {
+			case <-ticker.C:
+			case <-deadline.C:
+				return Response{Status: status, Workspace: &workspace}
+			case <-ctx.Done():
+				return Response{Error: "恢复连接超时，请检查网络、服务器地址和连接许可"}
+			}
+		}
 	}
 	if req.TunnelID != "" && !validSecret(req.TunnelID) {
 		return Response{Error: "诊断隧道标识无效"}

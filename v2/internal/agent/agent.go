@@ -19,6 +19,8 @@ type Config struct {
 	TLS           *tls.Config
 	RetryInterval time.Duration
 	OnConnection  func(bool)
+	// 每次连接失败通知后台保存脱敏原因，自动重连期间也能向用户解释离线状态。
+	OnError func(error)
 }
 
 // applied 保存已验证的目标和活动数据连接；新版本生效时旧连接会被关闭。
@@ -41,7 +43,10 @@ func Run(ctx context.Context, cfg Config) error {
 			return nil
 		}
 		err := connect(ctx, cfg)
-		if errors.Is(err, errUnauthorized) {
+		if err != nil && ctx.Err() == nil && cfg.OnError != nil {
+			cfg.OnError(err)
+		}
+		if errors.Is(err, ErrUnauthorized) {
 			return err
 		}
 		timer := time.NewTimer(cfg.RetryInterval)
@@ -54,8 +59,8 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 }
 
-// errUnauthorized 阻止已撤销设备无限重试认证；用户需要重新登记。
-var errUnauthorized = errors.New("设备凭据已撤销或无效，请重新登记")
+// ErrUnauthorized 阻止已撤销设备无限重试认证，并供后台提供明确的重新接入提示。
+var ErrUnauthorized = errors.New("设备凭据已撤销或无效，请重新登记")
 
 // dial 每条反向数据连接均使用与控制通道相同的证书校验策略。
 func dial(ctx context.Context, cfg Config) (net.Conn, error) {
@@ -82,7 +87,7 @@ func connect(parent context.Context, cfg Config) error {
 		return err
 	}
 	if !hello.OK {
-		return errUnauthorized
+		return ErrUnauthorized
 	}
 	if cfg.OnConnection != nil {
 		cfg.OnConnection(true)

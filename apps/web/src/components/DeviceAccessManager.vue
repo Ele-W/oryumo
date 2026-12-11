@@ -81,7 +81,9 @@ async function save() {
   try {
     const result = await request<Access>('/admin/access/devices/' + selected.value, 'PUT', {version: version.value, rules: rules.value})
     saved.value[selected.value] = result; version.value = result.version; rules.value = result.rules.map(r => ({...r}))
-    notice.value = `白名单已生效，已保存 ${result.rules.length} 条授权。旧连接已关闭，允许的访问者可重新连接。`
+    // 回执明确写出设备和授权对象，避免把选择过或尚未加入的账号误认为已经生效。
+    const subjects = result.rules.map(rule => `${typeName[rule.kind]} · ${label(rule)}`).join('、')
+    notice.value = `${activeDevice.value?.name ?? '设备'}：白名单已生效，已保存 ${result.rules.length} 条授权。${subjects || '仅所属账号和本设备可访问'}。访问者刷新客户端后可读取。`
   } catch (e) { error.value = message(e) }
   finally { busy.value = false }
 }

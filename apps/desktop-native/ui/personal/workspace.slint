@@ -108,6 +108,8 @@ export component Workspace inherits Window {
     in property <bool> signed-in;
     // 刷新只占用列表按钮，搜索和切换视图仍可使用。
     in property <bool> refreshing;
+    // 连接失败保持在内容顶部可见，支持长服务器名与多来源错误换行。
+    in property <string> connection-warning;
     // 外观是本机偏好。原生输入框和下拉框与自绘面板同时切换明暗模式。
     in property <int> saved-theme-mode; in property <string> saved-accent;
     in property <bool> appearance-pending; in property <string> appearance-error;
@@ -209,6 +211,17 @@ export component Workspace inherits Window {
             HorizontalLayout { spacing: 0px;
                 // 表格将设备独立成列，查看同名服务时可以直接横向核对。
                 VerticalLayout { padding-left: 21px; padding-right: 21px; padding-top: 20px; padding-bottom: 10px; spacing: 12px; horizontal-stretch: 1;
+                    if !root.connection-warning.is-empty: Rectangle {
+                        border-radius: 9px; background: Skin.panel; border-width: 1px; border-color: Skin.line;
+                        VerticalLayout { padding: 12px; spacing: 5px;
+                            Label { text: "连接未完成"; font-weight: 650; }
+                            // 多个来源同时出错时可滚动查看，避免长错误把隧道列表挤出窗口。
+                            ScrollView { height: min(112px, connection-error.preferred-height); horizontal-scrollbar-policy: always-off;
+                                connection-error := Text { width: parent.width; text: root.connection-warning; wrap: word-wrap; color: Skin.secondary; font-size: 12px; }
+                            }
+                            Note { text: "点击右上角刷新可重新尝试连接；其他电脑离线时，需要在对应电脑恢复后台。"; }
+                        }
+                    }
                     // 本地工作区仅在总览显示一次同步入口，已登录时将空间留给列表。
                     if !root.signed-in && root.scope == "all": Rectangle {
                         height: 88px; border-radius: 12px; clip: true;

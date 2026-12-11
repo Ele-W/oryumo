@@ -84,7 +84,7 @@ func newManager(ctx context.Context, dir string, shutdown context.CancelFunc, re
 // Handle 的公开 presence 只返回服务存在和是否绑定，不返回账户、设备名、状态和日志。
 func (m *Manager) Handle(req Request) Response {
 	// 诊断与工作台仅复制当前绑定，不在网络等待期间占用启停操作锁。
-	if req.Operation == "key-workspace" || req.Operation == "key-diagnose" || req.Operation == "key-request" {
+	if req.Operation == "key-workspace" || req.Operation == "key-refresh" || req.Operation == "key-diagnose" || req.Operation == "key-request" {
 		return m.handleWorkbench(req)
 	}
 	m.operation.Lock()
@@ -267,7 +267,21 @@ func (m *Manager) start() {
 			cfg = nil
 		}
 		if err == nil {
-			err = agent.Run(ctx, agent.Config{Bridge: saved.Profile.Bridge, Token: saved.Token, TLS: cfg, OnConnection: func(connected bool) {
+			err = agent.Run(ctx, agent.Config{Bridge: saved.Profile.Bridge, Token: saved.Token, TLS: cfg, OnError: func(issue error) {
+				m.mu.Lock()
+				defer m.mu.Unlock()
+				if m.generation != generation {
+					return
+				}
+				message := connectionError(issue)
+				if errors.Is(issue, agent.ErrUnauthorized) {
+					message = "设备凭据已失效或连接许可被关闭，请在服务端检查设备状态或重新导入接入配置"
+				}
+				if m.lastError != message {
+					m.lastError = message
+					m.appendLog(message)
+				}
+			}, OnConnection: func(connected bool) {
 				m.mu.Lock()
 				defer m.mu.Unlock()
 				if m.generation != generation {
@@ -281,13 +295,16 @@ func (m *Manager) start() {
 					}
 				}
 				m.connected = connected
+				if connected {
+					m.lastError = ""
+				}
 			}})
 		}
 		m.mu.Lock()
 		if m.generation == generation {
 			m.running = false
 			m.connected = false
-			if err != nil {
+			if err != nil && m.lastError == "" {
 				m.lastError = "设备连接已停止，请检查凭据或服务器配置"
 				m.appendLog(m.lastError)
 			}

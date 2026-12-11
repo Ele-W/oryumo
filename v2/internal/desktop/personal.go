@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/Ele-W/oryumo/v2/internal/desktopnet"
 	"github.com/Ele-W/oryumo/v2/internal/domain"
@@ -53,40 +54,79 @@ type localSource struct {
 	Error   string               `json:"error,omitempty"`
 }
 
-// localSources 从旧版默认目录和各服务器目录读取真正绑定的设备。单个源离线不遮盖其他设备。
-func (a *App) localSources() ([]localSource, error) {
+// localSources 并发恢复已有后台并读取绑定设备；显式刷新还会重试连接，定时读取保留用户暂停状态。
+func (a *App) localSources(reconnect ...bool) ([]localSource, error) {
 	records, err := a.readServers()
 	if err != nil {
 		return nil, err
 	}
-	var sources []localSource
-	read := func(serverID, name, dir string) {
-		if localagent.BindingStatus(dir) != nil {
-			return
-		}
-		w, e := a.GetTunnelWorkspace(serverID)
-		// 离线及旧服务端也返回空数组，避免窗口把空共享清单当作无效快照。
-		source := localSource{ServerID: serverID, Name: name, Workspace: w, Catalog: domain.SharedCatalog{Devices: []domain.Device{}, Items: []domain.Tunnel{}}}
-		if e != nil {
-			source.Error = e.Error()
-			// 离线时仍按本机绑定记录识别归属，以便保存和修改待同步草稿。
-			_, source.Workspace.DeviceID, _ = localagent.BindingIdentity(dir)
-		}
-		if w.Management {
-			if reply, err := a.deviceRequest(serverID, "GET", "/shared/catalog", ""); err == nil && reply.Status == 200 {
-				_ = json.Unmarshal([]byte(reply.Body), &source.Catalog)
-			}
-		}
-		sources = append(sources, source)
-	}
+	type sourceRecord struct{ serverID, name, dir string }
 	host, _ := os.Hostname()
-	read("", host, a.dir)
-	for _, r := range records {
-		dir, e := a.serverDirectory(r.ID)
-		if e != nil {
-			return nil, e
+	inputs := []sourceRecord{{"", host, a.dir}}
+	for _, record := range records {
+		dir, err := a.serverDirectory(record.ID)
+		if err != nil {
+			return nil, err
 		}
-		read(r.ID, r.Name, dir)
+		inputs = append(inputs, sourceRecord{record.ID, record.Name, dir})
+	}
+	// 保持配置顺序且各项独立等待，故障来源不会阻塞其他设备恢复上线。
+	slots := make([]*localSource, len(inputs))
+	var pending sync.WaitGroup
+	for index, input := range inputs {
+		if localagent.BindingStatus(input.dir) != nil {
+			continue
+		}
+		pending.Go(func() {
+			serverID, name, dir := input.serverID, input.name, input.dir
+			operation := "key-workspace"
+			if len(reconnect) > 0 && reconnect[0] {
+				operation = "key-refresh"
+			}
+			response, e := a.workbenchCall(serverID, operation, "")
+			var w domain.DeviceWorkspace
+			if e == nil {
+				if response.Workspace == nil {
+					e = errors.New("后台尚不支持刷新连接，请更新完整客户端安装包")
+				} else {
+					w = *response.Workspace
+					w.Connected = w.Connected && response.Status.Connected
+				}
+			}
+			// 离线及旧服务端也返回空数组，避免窗口把空共享清单当作无效快照。
+			source := localSource{ServerID: serverID, Name: name, Workspace: w, Catalog: domain.SharedCatalog{Devices: []domain.Device{}, Items: []domain.Tunnel{}}}
+			if e != nil {
+				source.Error = e.Error()
+				// 离线时仍按本机绑定记录识别归属，以便保存和修改待同步草稿。
+				_, source.Workspace.DeviceID, _ = localagent.BindingIdentity(dir)
+			} else if !w.Connected {
+				switch {
+				case response.Status.Error != "":
+					source.Error = response.Status.Error
+				case !response.Status.Running:
+					source.Error = "本机连接已暂停，点击刷新可恢复连接"
+				default:
+					source.Error = "尚未连上服务器，后台正在重连；请检查网络、Agent 端口及服务端连接许可"
+				}
+			}
+			if w.Management {
+				reply, err := a.deviceRequest(serverID, "GET", "/shared/catalog", "")
+				if err != nil || reply.Status != 200 || json.Unmarshal([]byte(reply.Body), &source.Catalog) != nil {
+					if source.Error != "" {
+						source.Error += "；"
+					}
+					source.Error += "授权设备列表读取失败，请刷新并检查服务器连接或白名单"
+				}
+			}
+			slots[index] = &source
+		})
+	}
+	pending.Wait()
+	sources := []localSource{}
+	for _, source := range slots {
+		if source != nil {
+			sources = append(sources, *source)
+		}
 	}
 	return sources, nil
 }

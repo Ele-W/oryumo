@@ -38,6 +38,9 @@ func DeviceWorkspace(ctx context.Context, profile Profile, token string) (domain
 		return domain.DeviceWorkspace{}, errors.New("服务端尚不支持隧道工作台，请同步升级服务端")
 	case http.StatusUnauthorized:
 		return domain.DeviceWorkspace{}, errors.New("设备身份已失效或已撤销，请在服务端重新登记")
+	case http.StatusForbidden:
+		// 服务端暂停和凭据撤销需要不同处理，禁止提示用户反复重装或覆盖已有身份。
+		return domain.DeviceWorkspace{}, errors.New("服务端已暂停设备连接或停用所属账号，请在服务端恢复连接许可")
 	default:
 		return domain.DeviceWorkspace{}, errors.New("服务端暂时无法提供隧道列表，请稍后重试")
 	}

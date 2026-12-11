@@ -289,8 +289,10 @@ func TestDesktopNativeLifecycle(t *testing.T) {
 		return snapshot.State == "waiting_device" && visitTCP() != nil
 	})
 	visitHTTP(404)
-	if _, err = second.Local("start"); err != nil {
-		t.Fatal(err)
+	// 旧版账号登记同样使用受限本机刷新恢复，不能要求用户重新登记或输入账号密码。
+	sources, err := second.localSources(true)
+	if err != nil || len(sources) != 1 || !sources[0].Workspace.Connected || sources[0].Error != "" {
+		t.Fatal("旧账号绑定无法通过刷新恢复连接", err)
 	}
 	wait("重新连接恢复 TCP/HTTP", func() bool { return isRunning(tcp.ID) && isRunning(httpTunnel.ID) })
 	if err = visitTCP(); err != nil {

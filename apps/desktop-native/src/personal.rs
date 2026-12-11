@@ -985,6 +985,12 @@ impl Controller {
         // 账户已拉取但本机草稿尚未发布时单独标示，避免让人误以为已经获得公网入口。
         let awaiting =
             !r.snapshot.user.id.is_empty() && r.snapshot.tunnels.iter().any(|e| e.draft.is_some());
+        // 刷新失败使用列表顶部的常驻提示；后台轮询持续失败时不会被下一轮空反馈遮盖。
+        if r.refresh {
+            w.set_connection_warning(r.error.as_str().into());
+        } else {
+            w.set_connection_warning(r.snapshot.warning.as_str().into());
+        }
         self.data.replace(r.snapshot);
         // 发布失败可能已经保存了编辑内容；更新冻结记录的版本，保留表单值供继续重试。
         if !r.error.is_empty() && w.get_mode() == "edit" {
@@ -1034,7 +1040,7 @@ impl Controller {
         if !r.error.is_empty() {
             w.set_feedback(r.error.as_str().into())
         } else if r.manual_refresh {
-            w.set_feedback("隧道列表已刷新".into())
+            w.set_feedback("已尝试恢复本机连接，设备与授权隧道列表已刷新".into())
         } else if !r.refresh {
             w.set_feedback("已更新".into())
         } else {

@@ -237,7 +237,7 @@ pub fn run(
                 }
             }
             completed = true;
-            data::snapshot(b, &mut current)
+            data::snapshot(b, &mut current, manual_refresh)
         })();
         let mut synced = false;
         let error;

@@ -157,7 +157,7 @@ func dispatchBridge(app *App, updater *updateSession, req bridgeRequest) (any, e
 	case "workspace":
 		return app.GetTunnelWorkspace(req.ServerID)
 	case "local_sources":
-		return app.localSources()
+		return app.localSources(req.Enabled)
 	// 通用 TCP 的本机入口仅返回给启动本次登录的原生窗口。
 	case "private_endpoint":
 		return app.privateEndpoint(req.Argument, false)

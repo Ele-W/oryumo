@@ -64,6 +64,10 @@ func (s *Server) accessSubjects(w http.ResponseWriter, r *http.Request, _ domain
 		s.fail(w, err)
 		return
 	}
+	// 管理员授权页也使用引擎的真实在线状态，不能把数据库默认值展示为离线。
+	for i := range devices {
+		devices[i].Online = s.service.Engine != nil && s.service.Engine.Online(devices[i].ID)
+	}
 	s.json(w, 200, map[string]any{"items": devices})
 }
 
