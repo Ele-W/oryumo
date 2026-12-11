@@ -159,7 +159,8 @@ export component TaskSheet inherits FocusScope {
                 if root.mode == "logins": Action { name: "退出所选设备"; available: !root.busy && root.device > 0; invoke => { root.session-action("revoke-login"); } }
                 if root.mode == "confirm-access": Action { name: "确认更改"; available: !root.busy; destructive: true; invoke => { root.session-action("confirm-access"); } }
                 if root.mode == "account": Action { name: "退出登录"; available: !root.busy; invoke => { root.session-action("sign-out"); } }
-                if root.is-form: Action { name: root.draft-form ? "保存本机草稿" : root.editing ? "保存隧道" : root.mode == "device" ? "接入本机" : "保存设备名称"; height: root.inspector ? 40px : 34px; min-width: root.inspector ? 128px : 90px; primary: true; available: !root.busy; invoke => { root.submit(); } }
+                if root.is-form: Action { name: root.mode == "edit" && root.entry-draft ? "保存并发布" : root.draft-form ? "保存本机草稿" : root.editing ? "保存隧道" : root.mode == "device" ? "接入本机" : "保存设备名称"; height: root.inspector ? 40px : 34px; min-width: root.inspector ? 128px : 90px; primary: true; available: !root.busy; invoke => { if root.mode == "edit" && root.entry-draft { root.session-action("publish"); } else { root.submit(); } } }
+                if root.mode == "inspect" && root.entry-draft: Action { name: "重试发布"; primary: true; available: !root.busy; invoke => { root.session-action("publish"); } }
                 if root.mode == "inspect" && !root.entry-locked && !root.entry-shared: Action { name: "登录后编辑"; primary: true; available: !root.busy; invoke => { root.session-action("edit"); } }
                 if root.mode == "delete": Action { name: "确认删除此隧道"; destructive: true; available: !root.busy; invoke => { root.remove(); } }
             }

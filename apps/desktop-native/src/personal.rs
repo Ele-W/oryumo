@@ -47,6 +47,29 @@ fn appearance(e: &Entry, online: bool) -> (&'static str, usize, Color) {
     (label, filter, Color::from_rgb_u8(r, g, b))
 }
 impl Controller {
+    /// 保存和发布共用当前表单的规范化逻辑，公开策略与目标地址不会使用旧副本。
+    fn draft_values(
+        w: &Workspace,
+        original: &crate::personal_data::Draft,
+    ) -> Result<crate::personal_data::Draft, &'static str> {
+        let mut draft = original.clone();
+        draft.name = w.get_form_name().trim().to_owned();
+        draft.target = w.get_form_target().trim().to_owned();
+        if draft.name.is_empty() {
+            return Err("请填写名称");
+        }
+        draft.enabled = w.get_form_enabled();
+        draft.private = w.get_form_visibility() == 0;
+        let port = w.get_form_port().trim().to_owned();
+        if draft.protocol == "http" {
+            draft.subdomain = port
+        } else if port.is_empty() {
+            draft.public_port = 0
+        } else {
+            draft.public_port = port.parse::<u16>().map_err(|_| "请填写有效的公开端口")?
+        }
+        Ok(draft)
+    }
     /// 按已验证的身份选择资源写入入口，设备凭据始终由后台 Agent 持有。
     fn tunnel_mutation(
         e: &crate::personal_data::Entry,
@@ -408,22 +431,13 @@ impl Controller {
                 let e = self.edit.borrow();
                 let Some(e) = e.as_ref() else { return };
                 if let Some(d) = &e.draft {
-                    let mut draft = d.clone();
-                    draft.name = name;
-                    draft.target = target;
-                    draft.enabled = w.get_form_enabled();
-                    draft.private = w.get_form_visibility() == 0;
-                    let port = w.get_form_port().trim().to_owned();
-                    if draft.protocol == "http" {
-                        draft.subdomain = port;
-                    } else if port.is_empty() {
-                        draft.public_port = 0;
-                    } else if let Ok(p) = port.parse::<u16>() {
-                        draft.public_port = p;
-                    } else {
-                        w.set_error("请填写有效的公开端口".into());
-                        return;
-                    }
+                    let draft = match Self::draft_values(w, d) {
+                        Ok(d) => d,
+                        Err(error) => {
+                            w.set_error(error.into());
+                            return;
+                        }
+                    };
                     self.send(
                         w,
                         Command::Bridge(
@@ -789,12 +803,18 @@ impl Controller {
         if let Some(draft) = &e.draft {
             match action {
                 "publish" => {
-                    self.send(
-                        w,
-                        Command::Bridge(
-                            json!({"operation":"publish_draft","argument":draft.request_id}),
-                        ),
-                    );
+                    let mut request =
+                        json!({"operation":"publish_draft","argument":draft.request_id});
+                    if !draft.locked {
+                        match Self::draft_values(w, draft) {
+                            Ok(d) => request["body"] = json!(d),
+                            Err(error) => {
+                                w.set_error(error.into());
+                                return;
+                            }
+                        }
+                    }
+                    self.send(w, Command::Bridge(request));
                     return;
                 }
                 "toggle" => {

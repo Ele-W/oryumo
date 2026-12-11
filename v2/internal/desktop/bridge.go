@@ -169,7 +169,7 @@ func dispatchBridge(app *App, updater *updateSession, req bridgeRequest) (any, e
 	case "save_draft":
 		return nil, app.saveDraft(req)
 	case "publish_draft":
-		return nil, app.publishDraft(req.Argument)
+		return nil, app.publishDraft(req.Argument, req.Body)
 	case "favorite_seeds":
 		return app.favoriteSeeds()
 	case "favorites":

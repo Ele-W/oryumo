@@ -205,7 +205,7 @@ func TestDesktopNativeLifecycle(t *testing.T) {
 	if workspaceErr != nil || workspace.DeviceID != id || !workspace.Management {
 		t.Fatal("旧绑定退出登录后无法读取本设备工作台", workspaceErr)
 	}
-	draft, _ := json.Marshal(localDraft{TunnelInput: domain.TunnelInput{DeviceID: id, Name: "旧绑定免登录发布", Protocol: "tcp", Target: targetAddress, Enabled: true, Private: true}})
+	draft, _ := json.Marshal(localDraft{TunnelInput: domain.TunnelInput{DeviceID: id, Name: "旧绑定免登录发布", Protocol: "tcp", Target: targetAddress, Enabled: true, Private: false}})
 	if err = app.saveDraft(bridgeRequest{Method: "POST", Body: draft}); err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,11 @@ func TestDesktopNativeLifecycle(t *testing.T) {
 	if err != nil || len(localDrafts) != 1 {
 		t.Fatal("没有保存本机草稿", err)
 	}
-	if err = app.publishDraft(localDrafts[0].RequestID); err != nil {
+	edited := localDrafts[0]
+	edited.Name = "编辑后发布"
+	edited.Private = true
+	editedBody, _ := json.Marshal(edited)
+	if err = app.publishDraft(localDrafts[0].RequestID, editedBody); err != nil {
 		t.Fatal("旧绑定的立即发布失败", err)
 	}
 	workspace, err = app.GetTunnelWorkspace("")
@@ -227,7 +231,7 @@ func TestDesktopNativeLifecycle(t *testing.T) {
 	}
 	var publishedID string
 	for _, item := range workspace.Items {
-		if item.Name == "旧绑定免登录发布" && item.DeviceID == id {
+		if item.Name == "编辑后发布" && item.DeviceID == id && item.Private {
 			publishedID = item.ID
 		}
 	}

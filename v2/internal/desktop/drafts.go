@@ -199,9 +199,19 @@ func (a *App) workspaceDrafts(publish bool, privateCapable ...bool) ([]localDraf
 }
 
 // publishDraft 复用幂等发布流程，但明确返回所选草稿仍未发布的具体原因。
-func (a *App) publishDraft(id string) error {
+func (a *App) publishDraft(id string, edits ...json.RawMessage) error {
 	if len(id) != 64 {
 		return errors.New("本机草稿标识无效")
+	}
+	// 编辑后发布必须先保存当前表单，避免把旧目标或旧的公开策略意外发布出去。
+	if len(edits) > 0 && len(edits[0]) > 0 && string(edits[0]) != "null" {
+		var draft localDraft
+		if json.Unmarshal(edits[0], &draft) != nil || draft.RequestID != id {
+			return errors.New("发布的草稿与当前编辑对象不一致")
+		}
+		if err := a.saveDraft(bridgeRequest{Method: "PATCH", Body: edits[0]}); err != nil {
+			return err
+		}
 	}
 	// 手动重试也必须协商私密能力，不能把私密草稿发送给会忽略权限字段的旧服务端。
 	a.mu.Lock()
