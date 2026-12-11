@@ -65,7 +65,8 @@ func (a *App) localSources() ([]localSource, error) {
 			return
 		}
 		w, e := a.GetTunnelWorkspace(serverID)
-		source := localSource{ServerID: serverID, Name: name, Workspace: w}
+		// 离线及旧服务端也返回空数组，避免窗口把空共享清单当作无效快照。
+		source := localSource{ServerID: serverID, Name: name, Workspace: w, Catalog: domain.SharedCatalog{Devices: []domain.Device{}, Items: []domain.Tunnel{}}}
 		if e != nil {
 			source.Error = e.Error()
 			// 离线时仍按本机绑定记录识别归属，以便保存和修改待同步草稿。

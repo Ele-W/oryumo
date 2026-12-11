@@ -298,6 +298,11 @@ func runKeyClientLifecycle(t *testing.T, secureManagement, secureAgent bool) {
 	if _, err := reopened.GetTunnelWorkspace(""); err == nil {
 		t.Fatal("已撤销设备仍能读取工作台")
 	}
+	// 设备身份失效后仍须保留可解码的本机上下文，不能把空共享清单写为 null。
+	sources, sourceErr := reopened.localSources()
+	if sourceErr != nil || len(sources) != 1 || sources[0].Error == "" || sources[0].Workspace.DeviceID != device.ID || sources[0].Catalog.Devices == nil || sources[0].Catalog.Items == nil {
+		t.Fatal("失效设备的离线来源无法安全展示", sourceErr)
+	}
 	if _, err = reopened.DeviceAction("forget", false); err == nil {
 		t.Fatal("未确认就移除了身份")
 	}

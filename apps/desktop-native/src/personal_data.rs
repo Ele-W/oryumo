@@ -135,10 +135,38 @@ struct Source {
 /// 共享目录已由服务端筛选并脱敏，窗口仍明确标记为不可管理。
 #[derive(Default, Deserialize)]
 struct Catalog {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "empty_catalogue")]
     devices: Vec<Device>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "empty_catalogue")]
     items: Vec<Tunnel>,
+}
+/// 兼容后台在离线或旧服务器场景返回的空值，共享目录缺失不会阻塞本机草稿。
+fn empty_catalogue<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+#[cfg(test)]
+mod catalogue_tests {
+    use super::Source;
+    use serde_json::json;
+
+    /// 真实离线回执含空共享数组和设备错误，必须仍能恢复本设备和草稿上下文。
+    #[test]
+    fn offline_source_keeps_device_context() {
+        let source: Source = serde_json::from_value(json!({
+            "server_id":"site-a", "name":"现场设备",
+            "workspace":{"device_id":"bound-device","items":null,"connected":false},
+            "catalog":{"devices":null,"items":null},"error":"服务器暂时离线"
+        }))
+        .expect("离线来源仍应可读取");
+        assert_eq!(source.workspace.device_id, "bound-device");
+        assert!(source.catalog.devices.is_empty() && source.catalog.items.is_empty());
+        assert_eq!(source.error.as_deref(), Some("服务器暂时离线"));
+    }
 }
 #[derive(Deserialize)]
 struct LocalWorkspace {
