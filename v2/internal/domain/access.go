@@ -24,6 +24,9 @@ type AccessDevice struct {
 	Device
 	OwnerID   string `json:"owner_id"`
 	OwnerName string `json:"owner_name"`
+	// 管理总览一次返回已保存的规则与账号状态，避免前端把编辑草稿当作生效记录。
+	OwnerActive bool         `json:"owner_active"`
+	Access      DeviceAccess `json:"access"`
 }
 
 // SharedCatalog 只返回当前访问者获准使用的资源，管理权限仍通过原有归属接口判断。

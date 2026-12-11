@@ -106,6 +106,20 @@ func TestAccessRulesAndCatalog(t *testing.T) {
 		version++
 	}
 	set([]domain.AccessRule{{Kind: "account", Value: account}})
+	// 总览返回数据库已保存版本与规则，重新进入页面不需要依赖编辑器的本地状态。
+	inventory := f.expect(f.a, "GET", "/admin/access/devices", nil, 200)["items"].([]any)
+	var found bool
+	for _, raw := range inventory {
+		d := raw.(map[string]any)
+		if d["id"] == device {
+			a := d["access"].(map[string]any)
+			rs := a["rules"].([]any)
+			found = d["owner_active"] == true && a["version"] == float64(2) && len(rs) == 1 && rs[0].(map[string]any)["value"] == account
+		}
+	}
+	if !found {
+		t.Fatal("管理员总览没有返回真实已保存规则")
+	}
 	if count(f.b) != 1 || count(deviceClient) != 0 {
 		t.Fatal("账号授权错误地赋予设备身份")
 	}

@@ -45,8 +45,10 @@ func (m *Manager) workbenchBinding() (*binding, bool, error) {
 	if m.bound == nil {
 		return nil, false, nil
 	}
-	if m.bound.Mode != "device_key" {
-		return nil, false, errors.New("请使用设备密钥接入后使用隧道工作台")
+	// 旧版经账号登记的设备同样持有独立设备凭据。工作台只使用该设备身份，
+	// 不继承账号权限；换绑、删除身份和账号管理仍走原有独立权限检查。
+	if (m.bound.Mode != "device_key" && m.bound.Mode != "") || !validSecret(m.bound.DeviceID) || !validSecret(m.bound.Token) {
+		return nil, false, errors.New("本机设备身份不完整，请重新导入此设备的接入配置")
 	}
 	saved := *m.bound
 	return &saved, m.connected, nil

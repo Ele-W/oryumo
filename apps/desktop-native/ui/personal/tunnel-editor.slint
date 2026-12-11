@@ -71,6 +71,7 @@ export component TunnelEditor inherits ScrollView {
         Rectangle { height: 1px; background: Skin.line; }
         // 常用操作与编辑区域分组，低频诊断信息和危险操作默认收起。
         HorizontalLayout { spacing: 8px;
+            if root.draft: Action { name: root.locked ? "重试发布" : "立即发布"; height: 36px; primary: true; horizontal-stretch: 1; available: !root.busy; invoke => { root.action("publish"); } }
             Action { name: "快速打开"; height: 36px; horizontal-stretch: 1; available: !root.busy && !root.draft && root.status == "运行中"; opacity: self.available ? 1 : 0.45; invoke => { root.action("open"); } }
             if !root.draft && !root.shared: Action { name: root.favorite ? "取消收藏" : "收藏"; height: 36px; available: !root.busy; invoke => { root.action("favorite"); } }
             Action { name: root.more ? "收起" : "更多"; height: 36px; available: !root.busy; invoke => { root.more = !root.more; } }

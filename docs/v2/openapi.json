@@ -3414,6 +3414,12 @@
           },
           "owner_name": {
             "type": "string"
+          },
+          "owner_active": {
+            "type": "boolean"
+          },
+          "access": {
+            "$ref": "#/components/schemas/DeviceAccess"
           }
         },
         "required": [

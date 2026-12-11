@@ -788,6 +788,15 @@ impl Controller {
         // 草稿操作永远只更新本机，成功发布后统一走服务端的版本校验。
         if let Some(draft) = &e.draft {
             match action {
+                "publish" => {
+                    self.send(
+                        w,
+                        Command::Bridge(
+                            json!({"operation":"publish_draft","argument":draft.request_id}),
+                        ),
+                    );
+                    return;
+                }
                 "toggle" => {
                     let mut d = draft.clone();
                     d.enabled = !d.enabled;

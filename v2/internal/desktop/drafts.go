@@ -193,8 +193,53 @@ func readDrafts(db *sql.DB) ([]localDraft, error) {
 	return result, rows.Err()
 }
 
-// workspaceDrafts 只向实际拥有绑定设备的登录账户发送草稿；访客及旧服务端仅查看本地内容。
+// workspaceDrafts 按当前账号或本设备凭据同步草稿；未接入和旧服务端保留明确的待发布原因。
 func (a *App) workspaceDrafts(publish bool, privateCapable ...bool) ([]localDraft, error) {
+	return a.syncDrafts(publish, len(privateCapable) > 0 && privateCapable[0], "")
+}
+
+// publishDraft 复用幂等发布流程，但明确返回所选草稿仍未发布的具体原因。
+func (a *App) publishDraft(id string) error {
+	if len(id) != 64 {
+		return errors.New("本机草稿标识无效")
+	}
+	// 手动重试也必须协商私密能力，不能把私密草稿发送给会忽略权限字段的旧服务端。
+	a.mu.Lock()
+	signed := a.client != nil
+	a.mu.Unlock()
+	privateCapable := false
+	if signed {
+		reply, err := a.Request("GET", "/session", "")
+		if err != nil {
+			return err
+		}
+		var session struct {
+			Capabilities struct {
+				Private bool `json:"private_access"`
+			} `json:"capabilities"`
+		}
+		if reply.Status != 200 || json.Unmarshal([]byte(reply.Body), &session) != nil {
+			return errors.New("无法核实当前账号及服务端发布能力，请重新连接后重试")
+		}
+		privateCapable = session.Capabilities.Private
+	}
+	drafts, err := a.syncDrafts(true, privateCapable, id)
+	if err != nil {
+		return err
+	}
+	for _, d := range drafts {
+		if d.RequestID == id {
+			if d.Problem != "" {
+				return errors.New(d.Problem)
+			}
+			return errors.New("此草稿尚未发布，请核对本机设备接入和服务器来源")
+		}
+	}
+	return nil
+}
+
+// syncDrafts 自动同步全部草稿，或由用户明确重试一条；设备和账号范围检查始终相同。
+func (a *App) syncDrafts(publish bool, privateCapable bool, selected string) ([]localDraft, error) {
 	result := []localDraft{}
 	db, err := a.draftStore(false)
 	if err != nil || db == nil {
@@ -230,15 +275,28 @@ func (a *App) workspaceDrafts(publish bool, privateCapable ...bool) ([]localDraf
 		}
 	}
 	for _, d := range drafts {
+		if selected != "" && d.RequestID != selected {
+			result = append(result, d)
+			continue
+		}
 		bound, device, err := a.draftBinding(d.Source)
 		if err != nil {
+			if selected != "" {
+				return nil, fmt.Errorf("无法读取本机设备接入：%w", err)
+			}
 			continue
 		}
 		// 已绑定的草稿不能迁移到另一服务器或另一个设备，即使显示名称相同。
 		if d.origin != "" && (bound != d.origin || device != d.DeviceID) {
+			if selected != "" {
+				return nil, errors.New("此草稿绑定的服务器或设备已改变，请恢复原接入配置后发布")
+			}
 			continue
 		}
 		if origin != "" && bound != "" && (origin != bound || !owned[device]) {
+			if selected != "" {
+				return nil, errors.New("当前账号与此草稿的设备归属不一致，可退出账号后使用本设备身份发布")
+			}
 			continue
 		}
 		d.DeviceID = device
@@ -248,18 +306,21 @@ func (a *App) workspaceDrafts(publish bool, privateCapable ...bool) ([]localDraf
 		if guest && device != "" {
 			w, e := a.GetTunnelWorkspace(d.Source)
 			if e != nil || !w.Management {
-				d.Problem = "设备未能发布，请检查连接并升级支持设备管理的服务端"
+				d.Problem = "后台或服务端尚不支持免账号发布，请完整更新客户端并重启后台，同时确认服务端已升级"
+				if e != nil {
+					d.Problem = "发布前设备检查失败：" + e.Error()
+				}
 				result = append(result, d)
 				continue
 			}
 			publicationOrigin = bound
-		} else if d.Private && (len(privateCapable) == 0 || !privateCapable[0]) {
+		} else if d.Private && !privateCapable {
 			d.Problem = "需要支持私密访问的服务端"
 			result = append(result, d)
 			continue
 		}
 		if (!guest && !publish) || device == "" {
-			d.Problem = "设备接入后自动发布，无需登录账号"
+			d.Problem = "尚未取得本机设备身份，请先导入服务端为此设备导出的接入配置；无需登录账号"
 			result = append(result, d)
 			continue
 		}

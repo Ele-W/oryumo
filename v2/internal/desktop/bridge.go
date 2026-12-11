@@ -168,6 +168,8 @@ func dispatchBridge(app *App, updater *updateSession, req bridgeRequest) (any, e
 		return app.workspaceDrafts(req.Enabled, req.Confirm)
 	case "save_draft":
 		return nil, app.saveDraft(req)
+	case "publish_draft":
+		return nil, app.publishDraft(req.Argument)
 	case "favorite_seeds":
 		return app.favoriteSeeds()
 	case "favorites":

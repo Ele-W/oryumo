@@ -12,7 +12,7 @@ import (
 
 // AccessDevices 仅供管理员授权页面读取，不包含设备令牌、登记码和内网目标。
 func (s *Store) AccessDevices(ctx context.Context) ([]domain.AccessDevice, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT d.id,d.name,d.platform,d.status,d.private,d.connection_paused,d.created_at,u.id,u.username FROM devices d JOIN users u ON u.id=d.owner_user_id ORDER BY u.username,d.name,d.id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT d.id,d.name,d.platform,d.status,d.private,d.connection_paused,d.created_at,u.id,u.username,u.active,d.access_version FROM devices d JOIN users u ON u.id=d.owner_user_id ORDER BY u.username,d.name,d.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -20,12 +20,38 @@ func (s *Store) AccessDevices(ctx context.Context) ([]domain.AccessDevice, error
 	items := []domain.AccessDevice{}
 	for rows.Next() {
 		var d domain.AccessDevice
-		if err = rows.Scan(&d.ID, &d.Name, &d.Platform, &d.Status, &d.Private, &d.ConnectionPaused, &d.CreatedAt, &d.OwnerID, &d.OwnerName); err != nil {
+		if err = rows.Scan(&d.ID, &d.Name, &d.Platform, &d.Status, &d.Private, &d.ConnectionPaused, &d.CreatedAt, &d.OwnerID, &d.OwnerName, &d.OwnerActive, &d.Access.Version); err != nil {
 			return nil, err
 		}
+		d.Access.Rules = []domain.AccessRule{}
 		items = append(items, d)
 	}
-	return items, rows.Err()
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	// 单连接数据库先关闭设备游标，再批量读取规则，不能在游标内执行嵌套查询。
+	index := map[string]int{}
+	for i, d := range items {
+		index[d.ID] = i
+	}
+	rules, err := s.db.QueryContext(ctx, `SELECT device_id,kind,value FROM device_access_rules ORDER BY device_id,kind,value`)
+	if err != nil {
+		return nil, err
+	}
+	defer rules.Close()
+	for rules.Next() {
+		var id string
+		var r domain.AccessRule
+		if err = rules.Scan(&id, &r.Kind, &r.Value); err != nil {
+			return nil, err
+		}
+		if i, ok := index[id]; ok {
+			items[i].Access.Rules = append(items[i].Access.Rules, r)
+		}
+	}
+	return items, rules.Err()
 }
 
 // DeviceAccess 不把不存在设备与未配置规则混为一谈。

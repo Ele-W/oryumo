@@ -200,6 +200,46 @@ func TestDesktopNativeLifecycle(t *testing.T) {
 	if res, _ := app.Request("GET", "/session", ""); res.Status != 401 {
 		t.Fatal("窗口退出后保留了网页登录权限")
 	}
+	// 旧版账号登记的设备退出登录后，仍以本设备凭据发布，不借用原账号会话。
+	workspace, workspaceErr := app.GetTunnelWorkspace("")
+	if workspaceErr != nil || workspace.DeviceID != id || !workspace.Management {
+		t.Fatal("旧绑定退出登录后无法读取本设备工作台", workspaceErr)
+	}
+	draft, _ := json.Marshal(localDraft{TunnelInput: domain.TunnelInput{DeviceID: id, Name: "旧绑定免登录发布", Protocol: "tcp", Target: targetAddress, Enabled: true, Private: true}})
+	if err = app.saveDraft(bridgeRequest{Method: "POST", Body: draft}); err != nil {
+		t.Fatal(err)
+	}
+	draftDB, err := app.draftStore(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	localDrafts, err := readDrafts(draftDB)
+	draftDB.Close()
+	if err != nil || len(localDrafts) != 1 {
+		t.Fatal("没有保存本机草稿", err)
+	}
+	if err = app.publishDraft(localDrafts[0].RequestID); err != nil {
+		t.Fatal("旧绑定的立即发布失败", err)
+	}
+	workspace, err = app.GetTunnelWorkspace("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var publishedID string
+	for _, item := range workspace.Items {
+		if item.Name == "旧绑定免登录发布" && item.DeviceID == id {
+			publishedID = item.ID
+		}
+	}
+	if publishedID == "" {
+		t.Fatal("立即发布未创建真实隧道")
+	}
+	if reply, e := app.deviceRequest("", "DELETE", "/agent/tunnels/"+publishedID, `{"version":1}`); e != nil || reply.Status != 204 {
+		t.Fatal("本设备资源清理失败", e)
+	}
+	if reply, e := app.Request("GET", "/devices", ""); e != nil || reply.Status != 401 {
+		t.Fatal("设备发布意外取得账号权限")
+	}
 	if err = visitTCP(); err != nil {
 		t.Fatal("窗口退出导致 TCP 断开", err)
 	}
