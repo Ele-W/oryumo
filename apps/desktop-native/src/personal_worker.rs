@@ -250,6 +250,10 @@ pub fn run(
             Err(issue) => {
                 needs_login = issue.expired && !signing_in;
                 error = issue.message;
+                // 连接失败不能把旧快照的“在线”继续当作当前结果，也不据此撤销有效登录。
+                if refreshing {
+                    current.stale = true;
+                }
                 if issue.expired || issue.disconnected || (logout && !completed) {
                     bridge = None;
                     current = Snapshot {

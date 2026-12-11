@@ -248,6 +248,8 @@ impl TrafficReport {
 }
 #[derive(Default, Clone)]
 pub struct Snapshot {
+    /// 云端刷新失败时保留上次资源，但设备在线状态必须标为尚未确认。
+    pub stale: bool,
     /// 账号会话与现场 Agent 独立，撤销会话不影响现场设备。
     pub logins: Vec<LoginSession>,
     /// 随当前账户一并替换，退出时清空流量明细。

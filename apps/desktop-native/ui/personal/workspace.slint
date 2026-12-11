@@ -212,8 +212,9 @@ export component Workspace inherits Window {
                 // 表格将设备独立成列，查看同名服务时可以直接横向核对。
                 VerticalLayout { padding-left: 21px; padding-right: 21px; padding-top: 20px; padding-bottom: 10px; spacing: 12px; horizontal-stretch: 1;
                     if !root.connection-warning.is-empty: Rectangle {
+                        height: warning-layout.preferred-height; vertical-stretch: 0;
                         border-radius: 9px; background: Skin.panel; border-width: 1px; border-color: Skin.line;
-                        VerticalLayout { padding: 12px; spacing: 5px;
+                        warning-layout := VerticalLayout { padding: 12px; spacing: 5px;
                             Label { text: "连接未完成"; font-weight: 650; }
                             // 多个来源同时出错时可滚动查看，避免长错误把隧道列表挤出窗口。
                             ScrollView { height: min(112px, connection-error.preferred-height); horizontal-scrollbar-policy: always-off;

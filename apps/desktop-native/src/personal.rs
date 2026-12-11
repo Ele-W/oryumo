@@ -149,11 +149,15 @@ impl Controller {
         w.set_signed_in(signed);
         w.set_account_name(s.user.username.as_str().into());
         w.set_account_note(
-            format!(
-                "{} / {} 台设备在线",
-                s.devices.iter().filter(|d| d.online).count(),
-                s.devices.len()
-            )
+            if s.stale {
+                "连接状态未确认".to_owned()
+            } else {
+                format!(
+                    "{} / {} 台设备在线",
+                    s.devices.iter().filter(|d| d.online).count(),
+                    s.devices.len()
+                )
+            }
             .into(),
         );
         w.set_devices(rows(
@@ -162,12 +166,14 @@ impl Controller {
                 .map(|d| DeviceItem {
                     id: d.id.as_str().into(),
                     name: d.name.as_str().into(),
-                    online: d.online,
+                    online: d.online && !s.stale,
                     total: s.tunnels.iter().filter(|t| t.owner == d.id).count() as i32,
                     detail: format!(
                         "{} · {}",
                         if d.status == "unbound" {
                             "未接入"
+                        } else if s.stale {
+                            "状态未确认"
                         } else if d.connection_paused {
                             "已暂停"
                         } else if d.online {
@@ -192,7 +198,12 @@ impl Controller {
             let Some(device) = s.devices.iter().find(|d| d.id == e.owner) else {
                 continue;
             };
-            let (label, filter, tone) = appearance(e, device.online);
+            // 未确认时暂不可快速打开，避免使用上一轮的运行中状态误导用户。
+            let (label, filter, tone) = if s.stale && e.draft.is_none() {
+                ("状态未确认", 3, Color::from_rgb_u8(150, 90, 46))
+            } else {
+                appearance(e, device.online)
+            };
             counts[0] += 1;
             counts[filter] += 1;
             if w.get_filter_index() != 0 && w.get_filter_index() != filter as i32 {
