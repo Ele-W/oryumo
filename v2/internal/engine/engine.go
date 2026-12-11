@@ -183,9 +183,9 @@ func (e *Reverse) handshake(c net.Conn) {
 	old := e.sessions[id]
 	e.mu.Unlock()
 	if old != nil {
-		e.disconnectLocked(id, old)
+		e.disconnectLocked(id, old, "相同设备的新连接接管")
 	}
-	s := &session{conn: c, device: id, token: m.Token, waiters: map[string]chan wire.Message{}, done: make(chan struct{})}
+	s := &session{conn: c, device: id, token: m.Token, waiters: map[string]chan wire.Message{}, done: make(chan struct{}), started: time.Now()}
 	if err = wire.Write(c, wire.Message{OK: true}); err != nil {
 		e.opMu.Unlock()
 		c.Close()
@@ -196,9 +196,11 @@ func (e *Reverse) handshake(c net.Conn) {
 	e.sessions[id] = s
 	e.mu.Unlock()
 	e.opMu.Unlock()
+	// 设备标识与连接来源足够关联抓包元数据，不记录任何设备凭据。
+	log.Printf("设备控制连接建立：device=%s，peer=%s", id, c.RemoteAddr())
 	s.readLoop()
 	e.opMu.Lock()
-	e.disconnectLocked(id, s)
+	e.disconnectLocked(id, s, "控制通道读取已结束")
 	e.opMu.Unlock()
 }
 
@@ -221,7 +223,7 @@ func (e *Reverse) stopLocked(id string) {
 		_, err := r.session.call(ctx, wire.Message{Kind: "stop", TunnelID: id, Version: r.config.Version})
 		cancel()
 		if err != nil {
-			r.session.close()
+			r.session.closeWithReason("隧道停止回执失败", err)
 		}
 	}
 }
@@ -238,11 +240,11 @@ func (e *Reverse) DisconnectUnauthorizedDevice(id string) {
 		ctx, cancel := context.WithTimeout(e.ctx, 3*time.Second)
 		defer cancel()
 		if _, err := e.config.Authenticate(ctx, s.token); err != nil {
-			e.disconnectLocked(id, s)
+			e.disconnectLocked(id, s, "设备身份不再允许连接")
 		}
 	}
 }
-func (e *Reverse) disconnectLocked(id string, expected *session) {
+func (e *Reverse) disconnectLocked(id string, expected *session, reason string) {
 	if expected == nil {
 		return
 	}
@@ -259,7 +261,7 @@ func (e *Reverse) disconnectLocked(id string, expected *session) {
 		}
 	}
 	e.mu.Unlock()
-	expected.close()
+	expected.closeWithReason(reason, nil)
 	for _, id := range ids {
 		e.stopLocked(id)
 	}
@@ -332,7 +334,7 @@ func (e *Reverse) Apply(ctx context.Context, t domain.Tunnel, allowed bool) Resu
 			message = "本地目标无法连接，请检查服务和端口"
 		} else {
 			// 回执丢失时无法断言设备仍运行旧版本，主动断开并按最新快照重建。
-			e.disconnectLocked(t.DeviceID, s)
+			e.disconnectLocked(t.DeviceID, s, "配置应用回执失败")
 			previous = 0
 		}
 		return Result{State: "apply_failed", AppliedVersion: previous, Error: message}
@@ -385,7 +387,7 @@ func (e *Reverse) Ping(ctx context.Context) {
 				}
 				// 心跳针对采样时的会话；旧心跳失败不能断开刚接管的新连接。
 				e.opMu.Lock()
-				e.disconnectLocked(s.device, s)
+				e.disconnectLocked(s.device, s, phase+"失败")
 				e.opMu.Unlock()
 			}
 		})
@@ -409,7 +411,7 @@ func (e *Reverse) Close() error {
 	}
 	e.mu.Unlock()
 	for _, s := range sessions {
-		e.disconnectLocked(s.device, s)
+		e.disconnectLocked(s.device, s, "服务端停止")
 	}
 	e.opMu.Unlock()
 	e.wg.Wait()
