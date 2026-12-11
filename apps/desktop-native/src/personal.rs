@@ -47,6 +47,21 @@ fn appearance(e: &Entry, online: bool) -> (&'static str, usize, Color) {
     (label, filter, Color::from_rgb_u8(r, g, b))
 }
 impl Controller {
+    /// 按已验证的身份选择资源写入入口，设备凭据始终由后台 Agent 持有。
+    fn tunnel_mutation(
+        e: &crate::personal_data::Entry,
+        signed: bool,
+        method: &'static str,
+        body: serde_json::Value,
+    ) -> Command {
+        if signed {
+            Command::Api(method, format!("/tunnels/{}", e.tunnel.id), body)
+        } else {
+            Command::Bridge(
+                json!({"operation":"device_request","server_id":e.source,"method":method,"path":format!("/agent/tunnels/{}",e.tunnel.id),"body":body}),
+            )
+        }
+    }
     /// 后台写操作在窗口中串行提交，避免重复接入或创建。
     fn send(&self, w: &Workspace, cmd: Command) {
         if w.get_busy() {
@@ -100,10 +115,14 @@ impl Controller {
                 })
                 .into(),
         );
-        w.set_can_private(signed && s.capabilities.private_access);
+        w.set_can_private(
+            signed && s.capabilities.private_access && !active.is_some_and(|d| d.shared),
+        );
         w.set_device_private(active.is_some_and(|d| d.private));
-        w.set_can_rename(s.capabilities.device_rename);
-        w.set_can_delete(s.capabilities.tunnel_delete);
+        w.set_can_rename(s.capabilities.device_rename && !active.is_some_and(|d| d.shared));
+        w.set_can_delete(
+            s.capabilities.tunnel_delete || s.tunnels.iter().any(|e| e.tunnel.device_managed),
+        );
         w.set_signed_in(signed);
         w.set_account_name(s.user.username.as_str().into());
         w.set_account_note(
@@ -180,6 +199,13 @@ impl Controller {
                 status: label.into(),
                 tone,
                 target: e.tunnel.target.as_str().into(),
+                // 单列保留真实连接端口，长域名省略时仍能直接核对端口。
+                connection_port: e
+                    .tunnel
+                    .connection_port()
+                    .map(|port| port.to_string())
+                    .unwrap_or_default()
+                    .into(),
                 endpoint: if e.tunnel.private {
                     "仅本人访问".into()
                 } else if e.draft.is_some() {
@@ -190,6 +216,7 @@ impl Controller {
                 draft: e.draft.is_some(),
                 locked: e.draft.as_ref().is_some_and(|d| d.locked),
                 enabled: e.tunnel.enabled,
+                shared: e.tunnel.shared,
                 favorite: fav,
             });
         }
@@ -242,10 +269,15 @@ impl Controller {
             .find(|t| t.key == w.get_selected().id.as_str())
             .cloned();
         // 本机可编辑未发布的草稿，账户资源的变更仍要求有效登录。
+        if mode == "edit" && current.as_ref().is_some_and(|e| e.tunnel.shared) {
+            drop(s);
+            self.form(w, "inspect");
+            return;
+        }
         if !w.get_signed_in()
             && !viewing
             && mode != "new"
-            && !(mode == "edit" && current.as_ref().is_some_and(|e| e.draft.is_some()))
+            && !(mode == "edit" && current.as_ref().is_some_and(|e| e.manageable(false)))
         {
             drop(s);
             self.account(w);
@@ -265,7 +297,7 @@ impl Controller {
         for d in s
             .devices
             .iter()
-            .filter(|d| mode != "new" || d.status != "revoked")
+            .filter(|d| mode != "new" || (d.status != "revoked" && !d.shared))
         {
             names.push(d.name.as_str().into());
             ids.push(d.id.clone());
@@ -400,9 +432,10 @@ impl Controller {
                     );
                     return;
                 }
-                Command::Api(
+                Self::tunnel_mutation(
+                    e,
+                    w.get_signed_in(),
                     "PATCH",
-                    format!("/tunnels/{}", e.tunnel.id),
                     json!({"name":name,"target":target,"enabled":w.get_form_enabled(),"version":e.tunnel.version}),
                 )
             }
@@ -675,7 +708,7 @@ impl Controller {
                 else {
                     return;
                 };
-                let editable = (w.get_signed_in() || entry.draft.is_some())
+                let editable = entry.manageable(w.get_signed_in())
                     && !entry.draft.as_ref().is_some_and(|draft| draft.locked);
                 drop(s);
                 self.form(w, if editable { "edit" } else { "inspect" });
@@ -696,6 +729,27 @@ impl Controller {
             return;
         };
         let t = &e.tunnel;
+        // 共享条目仅可使用和收藏，直接触发编辑动作也不能取得管理权限。
+        if t.shared
+            && matches!(
+                action,
+                "edit" | "toggle" | "delete" | "confirm-delete" | "privacy" | "favorite"
+            )
+        {
+            w.set_feedback("此连接由白名单授权使用，配置由所属设备管理".into());
+            return;
+        }
+        if action == "open" && t.access_controlled {
+            let cmd = if e.kind() == "TCP" {
+                Command::AccessAddress(t.id.clone(), e.source.clone())
+            } else {
+                Command::Bridge(
+                    json!({"operation":"open_authorized_tunnel","argument":t.id,"server_id":e.source,"kind":e.kind().to_ascii_lowercase()}),
+                )
+            };
+            self.send(w, cmd);
+            return;
+        }
         if action == "privacy" && w.get_can_private() && e.draft.is_none() {
             if t.private && s.devices.iter().any(|d| d.id == e.owner && d.private) {
                 w.set_feedback("此设备已整台私密，请先在设备上允许逐条设置".into());
@@ -711,7 +765,7 @@ impl Controller {
                     "{}：{}",
                     t.name,
                     if t.private {
-                        "将开启公网入口，知道地址的人即可连接。"
+                        "将开启白名单访问；公网端口直连需匹配来源 IP。"
                     } else {
                         "原公开地址及已有连接将关闭，只有本账号登录后可访问。"
                     }
@@ -771,14 +825,15 @@ impl Controller {
             }
         }
         let cmd = match action {
-            "toggle" | "delete" if !w.get_signed_in() => {
+            "toggle" | "delete" if !e.manageable(w.get_signed_in()) => {
                 drop(s);
                 self.account(w);
                 return;
             }
-            "toggle" => Command::Api(
+            "toggle" => Self::tunnel_mutation(
+                e,
+                w.get_signed_in(),
                 "PATCH",
-                format!("/tunnels/{}", t.id),
                 json!({"name":t.name,"target":t.target,"enabled":!t.enabled,"version":t.version}),
             ),
             "delete" => {
@@ -790,9 +845,10 @@ impl Controller {
             "confirm-delete" if w.get_mode() == "delete" => {
                 let pin = self.edit.borrow();
                 let Some(pin) = pin.as_ref() else { return };
-                Command::Api(
+                Self::tunnel_mutation(
+                    pin,
+                    w.get_signed_in(),
                     "DELETE",
-                    format!("/tunnels/{}", pin.tunnel.id),
                     json!({"version":pin.tunnel.version}),
                 )
             }
@@ -951,9 +1007,9 @@ impl Controller {
                     "{}\\n{}",
                     addr,
                     if copied {
-                        "已复制。本次登录期间可在同一台电脑使用。"
+                        "已复制。本次客户端运行期间可在同一台电脑使用。"
                     } else {
-                        "本次登录期间可在同一台电脑使用。"
+                        "本次客户端运行期间可在同一台电脑使用。"
                     }
                 )
                 .into(),

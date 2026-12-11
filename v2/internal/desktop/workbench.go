@@ -65,6 +65,27 @@ func (a *App) GetTunnelWorkspace(serverID string) (domain.DeviceWorkspace, error
 	return *response.Workspace, nil
 }
 
+// deviceRequest 将窗口请求送到选定来源的用户后台，窗口无法读取或替换设备凭据。
+func (a *App) deviceRequest(serverID, method, path, body string) (desktopnet.Response, error) {
+	dir, _, err := a.workbenchBackground(serverID)
+	if err != nil {
+		return desktopnet.Response{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 26*time.Second)
+	defer cancel()
+	res, err := localagent.Call(ctx, dir, localagent.Request{Operation: "key-request", Method: method, Path: path, Body: body})
+	if err != nil {
+		return desktopnet.Response{}, err
+	}
+	if res.Error != "" {
+		return desktopnet.Response{}, errors.New(res.Error)
+	}
+	if res.Reply == nil {
+		return desktopnet.Response{}, errors.New("后台版本尚不支持免账号管理，请更新完整安装包")
+	}
+	return *res.Reply, nil
+}
+
 // RunDiagnostics 只接受当前设备隧道标识；留空时检查当前配置及其全部隧道。
 func (a *App) RunDiagnostics(serverID, tunnelID string) (localagent.DiagnosticReport, error) {
 	response, err := a.workbenchCall(serverID, "key-diagnose", tunnelID)

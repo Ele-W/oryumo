@@ -25,6 +25,9 @@ func (s *Server) deviceKeyWorkbench(w http.ResponseWriter, r *http.Request) {
 		workspace.Items[index] = s.service.TunnelView(workspace.Items[index])
 	}
 	workspace.Connected = s.service.Engine != nil && s.service.Engine.Online(workspace.DeviceID)
+	workspace.Management = true
+	workspace.PrivateAccess = true
+	workspace.Policy = &s.service.Policy
 	s.json(w, http.StatusOK, workspace)
 }
 

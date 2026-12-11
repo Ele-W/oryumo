@@ -28,9 +28,28 @@ fn paused_and_disconnected_tunnels_are_not_ready() {
 #[test]
 fn public_address_uses_server_result() {
     let mut value = tunnel();
+    // 设备监听 3000，客户端必须展示服务器分配的 28010，不能混用目标端口。
+    assert_eq!(value.connection_port(), Some(28010));
     value.protocol = "http".into();
     value.access_url = "http://app.example:28002".into();
     assert_eq!(value.address(), "http://app.example:28002");
+    assert_eq!(value.connection_port(), Some(28002));
+    // 网页未显式写端口时，连接工具使用协议默认端口；路径中的冒号不影响结果。
+    value.access_url = "https://app.example/path:3000?q=1".into();
+    assert_eq!(value.connection_port(), Some(443));
+    value.access_url = "http://[2001:db8::1]/".into();
+    assert_eq!(value.connection_port(), Some(80));
+    value.access_url = "https://[2001:db8::1]:28443/".into();
+    assert_eq!(value.connection_port(), Some(28443));
     value.access_url.clear();
     assert_eq!(value.address(), "edge.example:28010");
+    assert_eq!(value.connection_port(), Some(28010));
+    // 私密入口尚未创建时没有固定端口，缺失或无效入口同样不能显示设备侧端口。
+    value.private = true;
+    assert_eq!(value.connection_port(), None);
+    value.private = false;
+    value.public_endpoint.clear();
+    assert_eq!(value.connection_port(), None);
+    value.public_endpoint = "edge.example:0".into();
+    assert_eq!(value.connection_port(), None);
 }

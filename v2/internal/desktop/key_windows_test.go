@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"encoding/pem"
 	"io"
 	"net"
@@ -77,7 +78,7 @@ func runKeyClientLifecycle(t *testing.T, secureManagement, secureAgent bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	backend, err := engine.Start(engine.Config{AgentListen: "127.0.0.1:0", PublicIP: "127.0.0.1", HTTPListen: "127.0.0.1:0", TLS: agentTLS, Authenticate: store.DeviceIdentity})
+	backend, err := engine.Start(engine.Config{AgentListen: "127.0.0.1:0", PublicIP: "127.0.0.1", HTTPListen: "127.0.0.1:0", TLS: agentTLS, AuthorizePublic: store.AuthorizePublic, Authenticate: store.DeviceIdentity})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,6 +110,9 @@ func runKeyClientLifecycle(t *testing.T, secureManagement, secureAgent bool) {
 	defer target.Close()
 	device, code, err := service.CreateDevice(ctx, user.ID, "仅密钥客户端", "windows")
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.SetDeviceAccess(ctx, user.ID, device.ID, domain.DeviceAccess{Version: 1, Rules: []domain.AccessRule{{Kind: "ip", Value: "127.0.0.1"}}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(t.TempDir(), "OryumoConnect-key-test")
@@ -150,8 +154,28 @@ func runKeyClientLifecycle(t *testing.T, secureManagement, secureAgent bool) {
 	// 模拟关闭并重开窗口，新的桌面实例通过本机受限管道恢复状态，无需密码或原始密钥。
 	app.ShutdownWindow()
 	reopened := New(dir, launch)
+	defer reopened.ShutdownWindow()
 	if status, err := reopened.DeviceAction("status", false); err != nil || !status.Connected {
 		t.Fatal("重新打开窗口需要重新登录", err)
+	}
+	// 免账号公开草稿经过真实本机 IPC 自动发布；删除同样使用设备身份且不能取得账号会话。
+	draftBody, _ := json.Marshal(localDraft{TunnelInput: domain.TunnelInput{DeviceID: device.ID, Name: "免登录自动发布", Protocol: "tcp", Target: strings.TrimPrefix(target.URL, "http://"), Enabled: true}})
+	if err = reopened.saveDraft(bridgeRequest{Method: "POST", Body: draftBody}); err != nil {
+		t.Fatal(err)
+	}
+	if pending, e := reopened.workspaceDrafts(false, false); e != nil || len(pending) != 0 {
+		t.Fatal("已接入设备的公开草稿没有发布", pending, e)
+	}
+	published, e := reopened.GetTunnelWorkspace("")
+	if e != nil || len(published.Items) != 1 {
+		t.Fatal("发布后没有真实资源", e)
+	}
+	publishedID := published.Items[0].ID
+	if reply, e := reopened.deviceRequest("", "DELETE", "/agent/tunnels/"+publishedID, `{"version":1}`); e != nil || reply.Status != 204 {
+		t.Fatal("免登录删除失败", reply.Status, e)
+	}
+	if reply, e := reopened.Request("GET", "/devices", ""); e != nil || reply.Status != 401 {
+		t.Fatal("设备管理意外建立账号会话")
 	}
 	for _, protocol := range []string{"tcp", "http"} {
 		input := domain.TunnelInput{DeviceID: device.ID, Name: "密钥客户端" + protocol, Protocol: protocol, Target: strings.TrimPrefix(target.URL, "http://"), Enabled: true}
@@ -194,6 +218,21 @@ func runKeyClientLifecycle(t *testing.T, secureManagement, secureAgent bool) {
 		ConfigureConnectionLauncher(reopened, func(target ConnectionTarget) error { launched = target; return nil })
 		if err := reopened.OpenTunnel("", tunnel.ID, "web"); err != nil || launched.Kind != "web" || launched.Address == "" {
 			t.Fatal("快捷入口未生成真实隧道地址", err)
+		}
+		// 此请求穿过本用户回环入口、命名管道认证流、服务器与真实目标，不依赖公网 IP 白名单。
+		// 浏览器会把随机 .localhost 来源解析到回环；Go 测试显式拨回环并保留相同 Host。
+		webHost := strings.TrimPrefix(launched.Address, "http://")
+		_, webPort, _ := net.SplitHostPort(webHost)
+		webRequest, _ := http.NewRequest("GET", "http://127.0.0.1:"+webPort, nil)
+		webRequest.Host = webHost
+		response, e := (&http.Client{Timeout: 5 * time.Second}).Do(webRequest)
+		if e != nil {
+			t.Fatal("设备认证快捷入口不可访问", e)
+		}
+		data, _ := io.ReadAll(response.Body)
+		response.Body.Close()
+		if string(data) != "key-client-real-target" {
+			t.Fatal("设备认证流未转发真实目标")
 		}
 		if err := reopened.OpenTunnel("", strings.Repeat("f", 64), "ssh"); err == nil {
 			t.Fatal("允许打开不属于当前设备的隧道")

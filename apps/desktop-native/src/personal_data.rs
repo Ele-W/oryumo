@@ -9,6 +9,9 @@ use std::collections::HashSet;
 
 #[derive(Clone, Default, Deserialize)]
 pub struct Device {
+    /// 分享访问不等于设备所有权，新建和设备设置必须排除共享条目。
+    #[serde(default)]
+    pub shared: bool,
     /// 整台私密时新隧道自动继承限制。
     #[serde(default)]
     pub private: bool,
@@ -49,8 +52,18 @@ pub struct Entry {
     pub tunnel: Tunnel,
 }
 impl Entry {
+    /// 白名单只授予使用权，未登录时也只能修改后台确认属于本设备的资源。
+    pub fn manageable(&self, signed: bool) -> bool {
+        !self.tunnel.shared && (signed || self.draft.is_some() || self.tunnel.device_managed)
+    }
     /// TCP 服务按目标端口给出常用工具，未知类型只提供复制入口。
     pub fn kind(&self) -> &'static str {
+        match self.tunnel.service_kind.as_str() {
+            "RDP" => return "RDP",
+            "SSH" => return "SSH",
+            "WEB" => return "WEB",
+            _ => {}
+        }
         if self.tunnel.protocol == "http" {
             return "WEB";
         }
@@ -76,6 +89,9 @@ pub struct Policy {
 /// 未提供能力标记的旧服务端继续支持原有读写，新增操作按各自标记显示。
 #[derive(Default, Clone, Deserialize)]
 pub struct Capabilities {
+    /// 协商通过后才读取共享目录，兼容尚未升级的服务器。
+    #[serde(default)]
+    pub access_control: bool,
     /// 只有支持访问授权的服务端才显示私密操作。
     #[serde(default)]
     pub private_access: bool,
@@ -113,9 +129,21 @@ struct Source {
     name: String,
     workspace: LocalWorkspace,
     error: Option<String>,
+    #[serde(default)]
+    catalog: Catalog,
+}
+/// 共享目录已由服务端筛选并脱敏，窗口仍明确标记为不可管理。
+#[derive(Default, Deserialize)]
+struct Catalog {
+    #[serde(default)]
+    devices: Vec<Device>,
+    #[serde(default)]
+    items: Vec<Tunnel>,
 }
 #[derive(Deserialize)]
 struct LocalWorkspace {
+    #[serde(default)]
+    management: bool,
     device_id: String,
     items: Option<Vec<Tunnel>>,
     connected: bool,
@@ -213,7 +241,7 @@ pub struct Snapshot {
     pub warning: String,
 }
 #[derive(Deserialize)]
-struct Response {
+pub(crate) struct Response {
     status: u16,
     body: String,
 }
@@ -243,7 +271,7 @@ impl From<serde_json::Error> for Problem {
     }
 }
 /// 解析统一响应，保留服务端业务错误；无正文的成功写操作直接返回。
-fn decode(r: Response) -> Result<Value, Problem> {
+pub(crate) fn decode(r: Response) -> Result<Value, Problem> {
     if !(200..300).contains(&r.status) {
         let body = serde_json::from_str::<Value>(&r.body).unwrap_or_default();
         return Err(Problem {
@@ -340,7 +368,8 @@ pub fn snapshot(bridge: &mut Bridge, base: &mut Snapshot) -> Result<Snapshot, Pr
                 online: src.workspace.connected,
                 ..Default::default()
             });
-            for t in src.workspace.items.unwrap_or_default() {
+            for mut t in src.workspace.items.unwrap_or_default() {
+                t.device_managed = src.workspace.management;
                 s.tunnels.push(Entry {
                     draft: None,
                     key: format!("{}/{}", src.server_id, t.id),
@@ -348,6 +377,28 @@ pub fn snapshot(bridge: &mut Bridge, base: &mut Snapshot) -> Result<Snapshot, Pr
                     source: src.server_id.clone(),
                     tunnel: t,
                 });
+            }
+            // 同一来源的共享条目去重合并，设备主键保留来源防止不同服务器串台。
+            for d in src.catalog.devices {
+                let shared_owner = format!("local/{}/{}", src.server_id, d.id);
+                if !s.devices.iter().any(|item| item.id == shared_owner) {
+                    s.devices.push(Device {
+                        id: shared_owner,
+                        ..d
+                    });
+                }
+            }
+            for t in src.catalog.items {
+                let key = format!("{}/{}", src.server_id, t.id);
+                if !s.tunnels.iter().any(|entry| entry.key == key) {
+                    s.tunnels.push(Entry {
+                        draft: None,
+                        key,
+                        owner: format!("local/{}/{}", src.server_id, t.device_id),
+                        source: src.server_id.clone(),
+                        tunnel: t,
+                    });
+                }
             }
         }
         if s.devices.is_empty() {
@@ -384,6 +435,27 @@ pub fn snapshot(bridge: &mut Bridge, base: &mut Snapshot) -> Result<Snapshot, Pr
                 })
             }
         }
+        // 账号共享资源与本人管理列表分开读取，共享条目只提供使用入口。
+        if s.capabilities.access_control {
+            let catalog: Catalog =
+                serde_json::from_value(request(bridge, "GET", "/shared/catalog", Value::Null)?)?;
+            for d in catalog.devices {
+                if !s.devices.iter().any(|item| item.id == d.id) {
+                    s.devices.push(d);
+                }
+            }
+            for t in catalog.items {
+                if !s.tunnels.iter().any(|entry| entry.key == t.id) {
+                    s.tunnels.push(Entry {
+                        draft: None,
+                        key: t.id.clone(),
+                        owner: t.device_id.clone(),
+                        source: String::new(),
+                        tunnel: t,
+                    });
+                }
+            }
+        }
     }
     for draft in drafts {
         let owner = if draft.device_id.is_empty() {
@@ -410,7 +482,7 @@ pub fn snapshot(bridge: &mut Bridge, base: &mut Snapshot) -> Result<Snapshot, Pr
         } else if draft.locked {
             "等待发布回执，稍后自动重试".into()
         } else if s.user.id.is_empty() {
-            "登录同一账户并接入本机后自动发布".into()
+            "设备接入后自动发布，无需登录账号".into()
         } else if !s.capabilities.local_drafts {
             "服务端升级后自动发布".into()
         } else {
@@ -421,6 +493,10 @@ pub fn snapshot(bridge: &mut Bridge, base: &mut Snapshot) -> Result<Snapshot, Pr
                 .push_str(&format!("{}：{}  ", draft.name, draft.problem));
         }
         let tunnel = Tunnel {
+            access_controlled: false,
+            shared: false,
+            service_kind: String::new(),
+            device_managed: false,
             id: draft.request_id.clone(),
             private: draft.private,
             device_id: draft.device_id.clone(),

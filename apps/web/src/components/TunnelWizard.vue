@@ -3,18 +3,25 @@ import { computed, onMounted, ref } from 'vue'
 import { ArrowLeft, ArrowRight, Check, X } from 'lucide-vue-next'
 import type { Device, Policy, TunnelInput } from '../../../../packages/api-client'
 
-const props = defineProps<{ devices: Device[]; policy: Policy; busy: boolean; error: string }>()
+const props = defineProps<{ devices: Device[]; policy: Policy; initialDevice: string; autoPort: boolean; privateAccess: boolean; busy: boolean; error: string }>()
 const emit = defineEmits<{ close: []; save: [value: TunnelInput] }>()
 const dialog = ref<HTMLDialogElement>()
 const step = ref(1)
 const localError = ref('')
 const purpose = ref('website')
 const name = ref('')
-const deviceID = ref(props.devices.find(d => d.status !== 'revoked')?.id ?? '')
+// 仅有一台设备时可自动选中。多台设备由用户明确选择，避免同名隧道挂错设备。
+const availableDevices = props.devices.filter(d => d.status !== 'revoked')
+const deviceID = ref(props.initialDevice || (availableDevices.length === 1 ? availableDevices[0].id : ''))
 const protocol = ref<'tcp' | 'http'>('tcp')
 const target = ref('127.0.0.1:3000')
-const port = ref(props.policy.port_min)
+// 新服务端允许留空自动分配，旧服务端继续要求从端口池选择。
+const port = ref<number | ''> (props.autoPort ? '' : props.policy.port_min)
 const subdomain = ref('')
+// 整机私密优先于单条选择，旧服务端继续使用原有创建语义。
+const privateChoice = ref(true)
+const forced = computed(() => !!props.devices.find(d => d.id === deviceID.value)?.private)
+const privateTunnel = computed(() => props.privateAccess && (forced.value || privateChoice.value))
 const enabled = ref(true)
 const validDevices = computed(() => props.devices.filter(d => d.status !== 'revoked'))
 onMounted(() => dialog.value?.showModal())
@@ -31,11 +38,11 @@ function next() {
   localError.value = ''
   if (step.value === 2) {
     if (!name.value.trim() || !deviceID.value || !/^(.+):\d+$/.test(target.value)) { localError.value = '请填写名称、设备以及主机:端口格式的本地目标。'; return }
-    if (protocol.value === 'tcp' && (!Number.isInteger(port.value) || port.value < props.policy.port_min || port.value > props.policy.port_max)) { localError.value = '公开端口超出服务器允许范围。'; return }
-    if (protocol.value === 'http' && !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(subdomain.value)) { localError.value = '子域名只能使用小写字母、数字和中间的短横线。'; return }
+    if (!privateTunnel.value && protocol.value === 'tcp' && !(props.autoPort && port.value === '') && (typeof port.value !== 'number' || !Number.isInteger(port.value) || port.value < props.policy.port_min || port.value > props.policy.port_max)) { localError.value = '公开端口超出服务器允许范围。'; return }
+    if (!privateTunnel.value && protocol.value === 'http' && !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(subdomain.value)) { localError.value = '子域名只能使用小写字母、数字和中间的短横线。'; return }
   }
   if (step.value < 3) step.value++
-  else emit('save', { device_id: deviceID.value, name: name.value.trim(), protocol: protocol.value, target: target.value.trim(), public_port: protocol.value === 'tcp' ? port.value : 0, subdomain: protocol.value === 'http' ? subdomain.value : '', enabled: enabled.value })
+  else emit('save', { ...(props.privateAccess ? { private: privateTunnel.value } : {}), device_id: deviceID.value, name: name.value.trim(), protocol: protocol.value, target: target.value.trim(), public_port: !privateTunnel.value && protocol.value === 'tcp' ? Number(port.value) : 0, subdomain: !privateTunnel.value && protocol.value === 'http' ? subdomain.value : '', enabled: enabled.value })
 }
 </script>
 
@@ -50,15 +57,16 @@ function next() {
       </div>
       <div v-else-if="step === 2" class="fields">
         <label>隧道名称<input v-model="name" maxlength="80" placeholder="例如：本地开发站点" /></label>
-        <label>所属设备<select v-model="deviceID"><option v-for="device in validDevices" :key="device.id" :value="device.id">{{ device.name }}</option></select></label>
-        <label>实际协议<select v-model="protocol"><option value="tcp">TCP</option><option v-if="policy.domain_suffix" value="http">HTTP</option></select></label>
+        <label>所属设备<select v-model="deviceID" :disabled="!!initialDevice"><option disabled value="">请选择设备</option><option v-for="device in validDevices" :key="device.id" :value="device.id">{{ device.name }}</option></select></label>
+        <label v-if="privateAccess">访问方式<select :value="privateTunnel ? 'private' : 'public'" :disabled="forced" @change="privateChoice = ($event.target as HTMLSelectElement).value === 'private'"><option value="private">仅本人访问</option><option v-if="!forced" value="public">公开</option></select><small v-if="forced">整台设备仅本人访问</small></label>
+        <label>实际协议<select v-model="protocol"><option value="tcp">TCP</option><option v-if="policy.domain_suffix || privateTunnel" value="http">HTTP</option></select></label>
         <label>本地目标<input v-model="target" placeholder="127.0.0.1:3000" /><small>设备能够访问的主机和端口，IPv6 使用 [::1]:3000。</small></label>
-        <label v-if="protocol === 'tcp'">公开端口<input v-model.number="port" type="number" :min="policy.port_min" :max="policy.port_max" /><small>可申请 {{ policy.port_min }}–{{ policy.port_max }}，服务器会检查入口占用。</small></label>
-        <label v-else>平台子域名<input v-model="subdomain" placeholder="dev" maxlength="63" /><small>入口将位于当前账户的独立域名空间。</small></label>
+        <label v-if="!privateTunnel && protocol === 'tcp'">公开端口<input v-model.number="port" type="number" :placeholder="autoPort ? '自动分配' : undefined" :min="policy.port_min" :max="policy.port_max" /><small>{{ autoPort ? '留空由服务器分配，也可指定端口。' : '请选择端口。' }}可用范围 {{ policy.port_min }}–{{ policy.port_max }}。</small></label>
+        <label v-else-if="!privateTunnel">平台子域名<input v-model="subdomain" placeholder="dev" maxlength="63" /><small>入口将位于当前账户的独立域名空间。</small></label>
         <label class="check-label"><input v-model="enabled" type="checkbox" />保存为期望启用</label>
       </div>
       <div v-else class="review">
-        <h3>检查连接配置</h3><dl><dt>名称</dt><dd>{{ name }}</dd><dt>设备</dt><dd>{{ devices.find(d => d.id === deviceID)?.name }}</dd><dt>实际协议</dt><dd>{{ protocol.toUpperCase() }}</dd><dt>本地目标</dt><dd class="mono">{{ target }}</dd><dt>公开入口</dt><dd>{{ protocol === 'tcp' ? `${policy.public_host}:${port}` : `${subdomain} · 账户域名空间` }}</dd><dt>期望状态</dt><dd>{{ enabled ? '启用' : '暂停' }}</dd></dl>
+        <h3>检查连接配置</h3><dl><dt>名称</dt><dd>{{ name }}</dd><dt>设备</dt><dd>{{ devices.find(d => d.id === deviceID)?.name }}</dd><dt>实际协议</dt><dd>{{ protocol.toUpperCase() }}</dd><dt>本地目标</dt><dd class="mono">{{ target }}</dd><dt>访问入口</dt><dd>{{ privateTunnel ? '仅本人登录客户端访问' : protocol === 'tcp' ? (port === '' ? '由服务器分配' : `${policy.public_host}:${port}`) : `${subdomain} · 账户域名空间` }}</dd><dt>期望状态</dt><dd>{{ enabled ? '启用' : '暂停' }}</dd></dl>
         <p class="notice">保存后自动应用。设备离线时等待上线，目标服务和公开监听确认成功后才显示“运行中”。暂停或修改配置可能中断现有连接。</p>
       </div>
       <p v-if="localError || error" role="alert" class="form-error">{{ localError || error }}</p>

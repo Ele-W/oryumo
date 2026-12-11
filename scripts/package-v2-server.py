@@ -54,7 +54,9 @@ def package(target: str, output: Path) -> Path:
 
 在解压目录打开终端，首次创建账户：
 {command} -create-user admin -db data/oryumo-v2.db
-按提示输入至少 12 字节的密码，无默认账户密码。
+按提示输入至少 8 个字符的密码，无默认账户密码。
+{command} -init-admin admin -db data/oryumo-v2.db
+已有账号直接执行第二条即可保留其密码与资源。管理员登录 Web「用户管理」开通客户端用户。
 
 同机验证：
 {command} -listen 127.0.0.1:8090 -origin http://127.0.0.1:8090 -agent-listen 127.0.0.1:8025 -web-dir web
@@ -63,7 +65,7 @@ def package(target: str, output: Path) -> Path:
 配置有效期 10 分钟，只能使用一次；过期后在服务端重新生成并导出。
 
 远程使用：
-管理入口可选择 HTTP 或 HTTPS，监听地址和 -origin 必须与真实访问入口一致。
+网页只用 HTTP 时：已有桌面 HTTPS 主入口的部署指定 -web-http-only、-web-http-listen 与 -web-http-origin。网页登录、改密和用户管理均使用该 HTTP 来源，桌面与 Agent 加密通道沿用原地址。
 非回环 Agent 通道须配置 -agent-cert 与 -agent-key，客户端继续验证 TLS 证书。
 HTTPS 可由反向代理提供，或者通过 -web-cert 和 -web-key 启用独立 HTTPS 管理入口。
 公开 Agent 域名或映射端口与默认推导不同，通过 -agent-public-address 主机:端口 指定。

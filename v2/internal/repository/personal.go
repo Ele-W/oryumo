@@ -41,7 +41,7 @@ func (s *Store) RenameDevice(ctx context.Context, owner, id, name string) error 
 }
 
 // DeleteTunnel 核对所有权与版本后，原子清理历史、事件和入口预留，再使旧运行快照失效。
-func (s *Store) DeleteTunnel(ctx context.Context, owner, id string, expected int64) error {
+func (s *Store) DeleteTunnel(ctx context.Context, owner, id string, expected int64, deviceToken ...string) error {
 	s.runtimeGate.Lock()
 	defer s.runtimeGate.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -49,6 +49,9 @@ func (s *Store) DeleteTunnel(ctx context.Context, owner, id string, expected int
 		return err
 	}
 	defer tx.Rollback()
+	if err = checkDeviceMutation(ctx, tx, owner, "", id, deviceToken); err != nil {
+		return err
+	}
 	var version int64
 	if err = tx.QueryRowContext(ctx, `SELECT version FROM tunnels WHERE owner_user_id=? AND id=?`, owner, id).Scan(&version); err != nil {
 		return resourceError(err)

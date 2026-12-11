@@ -101,7 +101,7 @@ func TestDeleteOnlineDevice(t *testing.T) {
 	f.login()
 	port := freePort(t)
 	f.service.Policy.PortMin, f.service.Policy.PortMax = port, port
-	backend, err := engine.Start(engine.Config{AgentListen: "127.0.0.1:0", HTTPListen: "127.0.0.1:0", PublicIP: "127.0.0.1", Authenticate: f.store.DeviceIdentity})
+	backend, err := engine.Start(engine.Config{AgentListen: "127.0.0.1:0", HTTPListen: "127.0.0.1:0", PublicIP: "127.0.0.1", AuthorizePublic: f.store.AuthorizePublic, Authenticate: f.store.DeviceIdentity})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,6 +117,7 @@ func TestDeleteOnlineDevice(t *testing.T) {
 	kept, _ := f.device(f.a, "保留的设备")
 	base := "/devices/" + device
 	token := f.expect(f.a, "POST", "/devices/enroll", map[string]string{"code": code}, 200)["device_token"].(string)
+	allowFixturePublic(t, f, device)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
@@ -175,7 +176,7 @@ func TestTCPHTTPRealEngine(t *testing.T) {
 	roots := x509.NewCertPool()
 	roots.AddCert(tlsFixture.Certificate())
 	clientTLS := &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: roots}
-	backend, err := engine.Start(engine.Config{RecordTraffic: f.store.RecordTraffic, AgentListen: "127.0.0.1:0", PublicIP: "127.0.0.1", HTTPListen: "127.0.0.1:0", TLS: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: tlsFixture.TLS.Certificates}, Authenticate: f.store.DeviceIdentity})
+	backend, err := engine.Start(engine.Config{RecordTraffic: f.store.RecordTraffic, AgentListen: "127.0.0.1:0", PublicIP: "127.0.0.1", HTTPListen: "127.0.0.1:0", TLS: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: tlsFixture.TLS.Certificates}, AuthorizePublic: f.store.AuthorizePublic, Authenticate: f.store.DeviceIdentity})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,6 +194,7 @@ func TestTCPHTTPRealEngine(t *testing.T) {
 	f.service.Notify = worker.Wake
 	device, code := f.device(f.a, "真实 Agent 设备")
 	credential := f.expect(&http.Client{}, "POST", "/devices/enroll", map[string]string{"code": code}, 200)["device_token"].(string)
+	allowFixturePublic(t, f, device)
 	echo := echoTarget(t)
 	port := freePort(t)
 	tcpIn := input(device, port)
@@ -384,7 +386,7 @@ func TestTCPHTTPRealEngine(t *testing.T) {
 	address := backend.AgentAddress()
 	worker.Close()
 	backend.Close()
-	backend, err = engine.Start(engine.Config{AgentListen: address, PublicIP: "127.0.0.1", HTTPListen: "127.0.0.1:0", TLS: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: tlsFixture.TLS.Certificates}, Authenticate: f.store.DeviceIdentity})
+	backend, err = engine.Start(engine.Config{AgentListen: address, PublicIP: "127.0.0.1", HTTPListen: "127.0.0.1:0", TLS: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: tlsFixture.TLS.Certificates}, AuthorizePublic: f.store.AuthorizePublic, Authenticate: f.store.DeviceIdentity})
 	if err != nil {
 		t.Fatal(err)
 	}

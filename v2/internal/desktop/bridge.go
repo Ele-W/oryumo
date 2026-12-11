@@ -148,6 +148,12 @@ func dispatchBridge(app *App, updater *updateSession, req bridgeRequest) (any, e
 		return app.restorePersonal()
 	case "request":
 		return app.Request(req.Method, req.Path, string(req.Body))
+	case "device_request":
+		return app.deviceRequest(req.ServerID, req.Method, req.Path, string(req.Body))
+	case "access_endpoint":
+		return app.authorizedEndpoint(req.Argument, req.ServerID, false)
+	case "open_authorized_tunnel":
+		return nil, app.openAuthorizedTunnel(req.ServerID, req.Argument, req.Kind, req.SSHUser)
 	case "workspace":
 		return app.GetTunnelWorkspace(req.ServerID)
 	case "local_sources":
@@ -157,7 +163,7 @@ func dispatchBridge(app *App, updater *updateSession, req bridgeRequest) (any, e
 		return app.privateEndpoint(req.Argument, false)
 	case "open_account_tunnel":
 		return nil, app.openAccountTunnel(req.Argument, req.Kind, req.SSHUser)
-	// 访客写入保存在本机，只有登录同源账户并核对设备后才发布。
+	// 草稿先保存到本机，已接入设备用自身凭据发布；账号模式仍核对同源归属。
 	case "drafts":
 		return app.workspaceDrafts(req.Enabled, req.Confirm)
 	case "save_draft":

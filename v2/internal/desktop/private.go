@@ -102,6 +102,11 @@ func (a *App) privateEndpoint(id string, web bool) (string, error) {
 
 // servePrivateTCP 每个本机连接对应一个独立的远端认证流，仅使用服务端已配置的目标。
 func servePrivateTCP(ctx context.Context, p *localAccess, c *desktopnet.Client, id string) {
+	serveAccessTCP(ctx, p, func(ctx context.Context) (net.Conn, error) { return c.PrivateStream(ctx, id) })
+}
+
+// serveAccessTCP 共用有界转发循环，身份由每条流的打开函数重新验证。
+func serveAccessTCP(ctx context.Context, p *localAccess, open func(context.Context) (net.Conn, error)) {
 	slots := make(chan struct{}, 64)
 	for {
 		local, err := p.listener.Accept()
@@ -113,8 +118,9 @@ func servePrivateTCP(ctx context.Context, p *localAccess, c *desktopnet.Client, 
 			go func() {
 				defer func() { <-slots }()
 				defer local.Close()
-				remote, err := c.PrivateStream(ctx, id)
+				remote, err := open(ctx)
 				if err == nil {
+					defer remote.Close()
 					wire.Relay(ctx, local, remote)
 				}
 			}()
@@ -126,8 +132,13 @@ func servePrivateTCP(ctx context.Context, p *localAccess, c *desktopnet.Client, 
 
 // servePrivateWeb 向默认浏览器提供独立的回环源。网页访问沿用目标服务自身的鉴权。
 func servePrivateWeb(ctx context.Context, p *localAccess, c *desktopnet.Client, t domain.Tunnel) {
+	serveAccessWeb(ctx, p, func(ctx context.Context) (net.Conn, error) { return c.PrivateStream(ctx, t.ID) }, t)
+}
+
+// serveAccessWeb 为网页生成独立回环来源，限制 Host 并逐连接执行访问身份验证。
+func serveAccessWeb(ctx context.Context, p *localAccess, open func(context.Context) (net.Conn, error), t domain.Tunnel) {
 	target := &url.URL{Scheme: "http", Host: t.Target}
-	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return c.PrivateStream(ctx, t.ID) }, DisableKeepAlives: true, ResponseHeaderTimeout: 30 * time.Second}
+	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return open(ctx) }, DisableKeepAlives: true, ResponseHeaderTimeout: 30 * time.Second}
 	proxy := &httputil.ReverseProxy{Rewrite: func(req *httputil.ProxyRequest) { req.SetURL(target) }, Transport: transport}
 	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != p.address || r.Header.Get("Sec-Fetch-Site") == "cross-site" {

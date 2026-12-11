@@ -198,7 +198,7 @@ func (e *Reverse) acceptPublic(id string, l net.Listener) {
 		e.mu.Lock()
 		r := e.routes[id]
 		e.mu.Unlock()
-		if r == nil || r.config.Private || !r.track(c) {
+		if r == nil || r.config.Private || !e.publicAllowed(r, c.RemoteAddr().String()) || !r.track(c) {
 			c.Close()
 			continue
 		}
@@ -231,9 +231,17 @@ func (e *Reverse) serveHTTP(w http.ResponseWriter, request *http.Request) {
 		}
 	}
 	e.mu.Unlock()
-	if found == nil {
+	if found == nil || !e.publicAllowed(found, request.RemoteAddr) {
 		http.NotFound(w, request)
 		return
 	}
 	found.proxy.ServeHTTP(w, request)
+}
+
+// publicAllowed 不读取任何代理身份头；数据库故障和缺少检查器均不会放行受控资源。
+func (e *Reverse) publicAllowed(r *route, remote string) bool {
+	if e.config.AuthorizePublic != nil {
+		return e.config.AuthorizePublic(r.ctx, r.config, remote)
+	}
+	return false
 }

@@ -5,6 +5,7 @@ package localagent
 import (
 	"context"
 	"errors"
+	"net"
 	"os"
 )
 
@@ -22,3 +23,8 @@ func Call(context.Context, string, Request) (Response, error) {
 }
 
 func RunWithStartMode(ctx context.Context, dir string, _ bool) error { return Run(ctx, dir) }
+
+// dialLocal 对未实现用户隔离的平台明确拒绝，禁止明文端口回退。
+func dialLocal(context.Context, string) (net.Conn, error) {
+	return nil, errors.New("当前系统尚未实现本机 IPC")
+}

@@ -109,6 +109,10 @@ func (a *App) OpenTunnelAs(serverID, tunnelID, kind, user string) error {
 		if tunnel.ID != tunnelID {
 			continue
 		}
+		// 新服务端的全部入口都受访问控制，不能再把裸公网端口交给系统工具绕过身份验证。
+		if tunnel.AccessControlled {
+			return a.openAuthorizedTunnel(serverID, tunnelID, kind, user)
+		}
 		target, err := connectionTarget(tunnel, kind)
 		if err != nil {
 			return err

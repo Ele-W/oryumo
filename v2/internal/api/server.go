@@ -36,12 +36,14 @@ type Config struct {
 
 // Server 持有有界登录限速器；不保存任何原始密码或设备凭据。
 type Server struct {
-	service   *application.Service
-	config    Config
-	mux       *http.ServeMux
-	mu        sync.Mutex
-	attempts  map[string]attempt
-	dummyHash []byte
+	// 限制升级后长连接数量，避免匿名来源耗尽服务端资源。
+	accessStreams chan struct{}
+	service       *application.Service
+	config        Config
+	mux           *http.ServeMux
+	mu            sync.Mutex
+	attempts      map[string]attempt
+	dummyHash     []byte
 }
 
 // attempt 使用固定窗口；同一 IP 的用户名变化不会重置计数。
@@ -91,11 +93,21 @@ func New(service *application.Service, cfg Config) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{service: service, config: cfg, mux: http.NewServeMux(), attempts: map[string]attempt{}, dummyHash: hash}
+	s.accessStreams = make(chan struct{}, 128)
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("POST /api/v2/auth/login", s.login)
 	s.mux.HandleFunc("POST /api/v2/devices/enroll", s.enroll)
 	s.mux.HandleFunc("GET /api/v2/agent/identity", s.deviceIdentity)
 	s.mux.HandleFunc("GET /api/v2/agent/tunnels", s.deviceKeyWorkbench)
+	// 设备管理只作用于凭据绑定的本设备，分享读取和真实访问使用统一白名单。
+	s.mux.HandleFunc("POST /api/v2/agent/tunnels", s.deviceTunnelMutation)
+	s.mux.HandleFunc("PATCH /api/v2/agent/tunnels/{id}", s.deviceTunnelMutation)
+	s.mux.HandleFunc("DELETE /api/v2/agent/tunnels/{id}", s.deviceTunnelMutation)
+	s.mux.HandleFunc("GET /api/v2/shared/catalog", s.sharedCatalog)
+	s.mux.HandleFunc("POST /api/v2/shared/tunnels/{id}/access", s.sharedAccess)
+	s.mux.HandleFunc("GET /api/v2/admin/access/devices", s.adminOnly(s.accessSubjects))
+	s.mux.HandleFunc("GET /api/v2/admin/access/devices/{id}", s.adminOnly(s.accessRules))
+	s.mux.HandleFunc("PUT /api/v2/admin/access/devices/{id}", s.adminOnly(s.accessRules))
 	s.mux.HandleFunc("GET /api/v2/session", s.protected(s.session))
 	s.mux.HandleFunc("POST /api/v2/auth/logout", s.protected(s.logout))
 	// 个人改密与平台操作复用会话和来源检查，平台接口额外验证管理员角色。
@@ -387,7 +399,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 
 // session 返回真实配额、入口策略和能力标记，前端无需推测引擎是否已连接。
 func (s *Server) session(w http.ResponseWriter, r *http.Request, u domain.User) {
-	s.json(w, 200, map[string]any{"user": u, "policy": s.service.Policy, "capabilities": map[string]bool{"traffic": true, "desktop_remember": s.allowAccountTransport(r), "login_devices": true, "engine": s.service.Engine != nil, "device_registration": true, "device_rename": true, "tunnel_delete": true, "account_favorites": true, "auto_tcp_port": true, "local_drafts": true, "private_access": s.service.Engine != nil}})
+	s.json(w, 200, map[string]any{"user": u, "policy": s.service.Policy, "capabilities": map[string]bool{"access_control": true, "traffic": true, "desktop_remember": s.allowAccountTransport(r), "login_devices": true, "engine": s.service.Engine != nil, "device_registration": true, "device_rename": true, "tunnel_delete": true, "account_favorites": true, "auto_tcp_port": true, "local_drafts": true, "private_access": s.service.Engine != nil}})
 }
 
 // logout 只撤销网页登录；设备登记保持独立。

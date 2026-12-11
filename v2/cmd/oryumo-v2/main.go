@@ -129,7 +129,7 @@ func run() error {
 	if *domainSuffix != "" {
 		publicHTTP = *httpListen
 	}
-	backend, err := engine.Start(engine.Config{AgentListen: *agentListen, PublicIP: *publicIP, HTTPListen: publicHTTP, TLS: transportTLS, Authenticate: store.DeviceIdentity, RecordTraffic: store.RecordTraffic})
+	backend, err := engine.Start(engine.Config{AgentListen: *agentListen, PublicIP: *publicIP, HTTPListen: publicHTTP, TLS: transportTLS, Authenticate: store.DeviceIdentity, RecordTraffic: store.RecordTraffic, AuthorizePublic: store.AuthorizePublic})
 	if err != nil {
 		return fmt.Errorf("启动穿透引擎失败：%w", err)
 	}

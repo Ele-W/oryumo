@@ -24,6 +24,7 @@ func scanTunnel(row scanner, extra ...any) (domain.Tunnel, error) {
 	var t domain.Tunnel
 	fields := []any{&t.ID, &t.DeviceID, &t.Name, &t.Protocol, &t.Target, &t.PublicEndpoint, &t.Enabled, &t.Version, &t.State, &t.CreatedAt, &t.AppliedVersion, &t.LastError, &t.Private}
 	err := row.Scan(append(fields, extra...)...)
+	t.AccessControlled = true
 	return t, resourceError(err)
 }
 
@@ -127,12 +128,12 @@ func reserveBinding(ctx context.Context, tx *sql.Tx, t domain.Tunnel, port int) 
 }
 
 // CreateTunnel 归属、配额、入口唯一占用和初始版本在一个事务中完成。
-func (s *Store) CreateTunnel(ctx context.Context, owner string, in domain.TunnelInput, endpoint string, policy domain.Policy) (domain.Tunnel, error) {
+func (s *Store) CreateTunnel(ctx context.Context, owner string, in domain.TunnelInput, endpoint string, policy domain.Policy, deviceToken ...string) (domain.Tunnel, error) {
 	id, err := auth.Secret()
 	if err != nil {
 		return domain.Tunnel{}, err
 	}
-	t := domain.Tunnel{ID: id, DeviceID: in.DeviceID, Name: in.Name, Protocol: in.Protocol, Target: in.Target, PublicEndpoint: endpoint, Enabled: in.Enabled, Version: 1, State: "pending_engine", CreatedAt: time.Now().Unix()}
+	t := domain.Tunnel{AccessControlled: true, ID: id, DeviceID: in.DeviceID, Name: in.Name, Protocol: in.Protocol, Target: in.Target, PublicEndpoint: endpoint, Enabled: in.Enabled, Version: 1, State: "pending_engine", CreatedAt: time.Now().Unix()}
 	if !t.Enabled {
 		t.State = "paused"
 	}
@@ -141,6 +142,9 @@ func (s *Store) CreateTunnel(ctx context.Context, owner string, in domain.Tunnel
 		return t, err
 	}
 	defer tx.Rollback()
+	if err = checkDeviceMutation(ctx, tx, owner, in.DeviceID, "", deviceToken); err != nil {
+		return t, err
+	}
 	// 用原始输入生成摘要，自动分配出的端口不参与比较。已成功的重试直接返回首次记录。
 	var fingerprint string
 	if in.RequestID != "" {
@@ -213,12 +217,15 @@ func (s *Store) CreateTunnel(ctx context.Context, owner string, in domain.Tunnel
 }
 
 // UpdateTunnel 在事务内比较版本，失效页面不能覆盖他人刚保存的配置。
-func (s *Store) UpdateTunnel(ctx context.Context, owner, id string, in domain.TunnelUpdate) (domain.Tunnel, error) {
+func (s *Store) UpdateTunnel(ctx context.Context, owner, id string, in domain.TunnelUpdate, deviceToken ...string) (domain.Tunnel, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return domain.Tunnel{}, err
 	}
 	defer tx.Rollback()
+	if err = checkDeviceMutation(ctx, tx, owner, "", id, deviceToken); err != nil {
+		return domain.Tunnel{}, err
+	}
 	t, err := scanTunnel(tx.QueryRowContext(ctx, `SELECT `+tunnelColumns+` FROM tunnels WHERE id=? AND owner_user_id=?`, id, owner))
 	if err != nil {
 		return t, err

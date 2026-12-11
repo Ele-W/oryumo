@@ -61,6 +61,10 @@
                   "password": {
                     "type": "string",
                     "format": "password"
+                  },
+                  "remember": {
+                    "type": "boolean",
+                    "description": "网页或桌面主动选择后保留登录 30 天；未传时兼容旧客户端。"
                   }
                 },
                 "required": [
@@ -70,7 +74,18 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Oryumo-Desktop",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "原生客户端的电脑名称（URL 编码），只用于会话识别。"
+          }
+        ]
       }
     },
     "/api/v2/session": {
@@ -307,7 +322,7 @@
     },
     "/api/v2/devices/{id}/enrollment": {
       "post": {
-        "summary": "更新待登记设备的一次性码",
+        "summary": "重新获取设备的一次性密钥，使旧密钥和旧身份立即失效",
         "responses": {
           "200": {
             "description": "操作成功",
@@ -621,6 +636,71 @@
       }
     },
     "/api/v2/tunnels/{id}": {
+      "delete": {
+        "summary": "删除当前版本的隧道并释放公开入口",
+        "responses": {
+          "204": {
+            "description": "操作完成，无响应体"
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "X-ORYUMO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "get": {
         "summary": "读取本账户隧道与版本 ETag",
         "responses": {
@@ -863,6 +943,1705 @@
           }
         ]
       }
+    },
+    "/api/v2/devices/{id}/connection": {
+      "put": {
+        "summary": "暂停或恢复设备连接，保留密钥、隧道配置和公开入口",
+        "responses": {
+          "204": {
+            "description": "操作完成，无响应体"
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "X-ORYUMO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "paused": {
+                    "type": "boolean",
+                    "description": "为真时暂停，为假时允许设备重新连接"
+                  }
+                },
+                "required": [
+                  "paused"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/devices/{id}": {
+      "patch": {
+        "summary": "修改当前账户设备的名称",
+        "responses": {
+          "204": {
+            "description": "操作完成，无响应体"
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "X-ORYUMO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "删除本账户设备及其所有隧道，断开连接并释放公开入口",
+        "responses": {
+          "204": {
+            "description": "操作完成，无响应体"
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "X-ORYUMO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/favorites": {
+      "get": {
+        "summary": "读取当前账户的隧道收藏",
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-ORYUMO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/tunnels/{id}/favorite": {
+      "patch": {
+        "summary": "设置当前账户的单条收藏",
+        "responses": {
+          "204": {
+            "description": "操作完成，无响应体"
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "X-ORYUMO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "enabled"
+                ],
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "if_unset": {
+                    "type": "boolean",
+                    "description": "仅在没有任何云端决定时导入旧标记，避免恢复已取消的收藏。"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/devices/{id}/privacy": {
+      "put": {
+        "summary": "设置整台设备的私密策略",
+        "responses": {
+          "204": {
+            "description": "操作完成，无响应体"
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "X-ORYUMO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "private": {
+                    "type": "boolean",
+                    "description": "是否仅允许所属账号通过已登录的桌面客户端访问。"
+                  }
+                },
+                "required": [
+                  "private"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/tunnels/{id}/privacy": {
+      "put": {
+        "summary": "根据当前版本设置单条隧道的私密策略",
+        "responses": {
+          "204": {
+            "description": "操作完成，无响应体"
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "X-ORYUMO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "private": {
+                    "type": "boolean",
+                    "description": "是否仅允许所属账号通过已登录的桌面客户端访问。"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "private",
+                  "version"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/tunnels/{id}/access": {
+      "post": {
+        "summary": "升级为单条私密 TCP 或 HTTP 业务流",
+        "responses": {
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "101": {
+            "description": "会话、归属、访问策略及当前运行版本校验通过。此后双向传输原始业务数据。"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "X-ORYUMO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "Connection",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Upgrade"
+              ]
+            }
+          },
+          {
+            "name": "Upgrade",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "oryumo-stream"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/traffic": {
+      "get": {
+        "summary": "按北京时间查看当前账号的转发流量",
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrafficReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-ORYUMO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/logins": {
+      "get": {
+        "summary": "本账号有效的网页登录和桌面登录",
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LoginSession"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-ORYUMO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/logins/{id}": {
+      "delete": {
+        "summary": "撤销本账号的一次登录及其私密连接",
+        "responses": {
+          "204": {
+            "description": "操作完成，无响应体"
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "X-ORYUMO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v2/admin/users": {
+      "get": {
+        "summary": "平台管理员列出客户端用户",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ManagedAccount"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-ORYUMO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "开通客户端用户，可直接登录",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-ORYUMO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true,
+                    "minLength": 8
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "username",
+                  "password"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/users/{id}/password": {
+      "put": {
+        "summary": "重置用户密码并撤销原会话",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "操作成功"
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "X-ORYUMO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true,
+                    "minLength": 8
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "password"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/users/{id}/status": {
+      "put": {
+        "summary": "停用或恢复普通用户",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "操作成功"
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "X-ORYUMO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "active": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "active"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/account/password": {
+      "put": {
+        "summary": "验证当前密码、更换个人密码并注销全部会话",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "操作成功"
+          },
+          "default": {
+            "description": "请求失败；详见中文 API 契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-ORYUMO-Account",
+            "in": "header",
+            "required": false,
+            "description": "当前标签页绑定账户；不匹配时返回 401，不能用于指定身份。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "current_password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true
+                  },
+                  "new_password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true,
+                    "minLength": 8
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "current_password",
+                  "new_password"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/access/devices": {
+      "get": {
+        "summary": "管理员读取可配置的设备资料",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessDevices"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/admin/access/devices/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      ],
+      "get": {
+        "summary": "管理员读取设备白名单",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "管理员替换设备白名单并关闭旧连接",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceAccess"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/shared/catalog": {
+      "get": {
+        "summary": "读取账号、设备或来源 IP 获准的脱敏目录",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "deviceToken": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedCatalog"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/shared/tunnels/{id}/access": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      ],
+      "post": {
+        "summary": "验证白名单并升级单条业务流",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          },
+          {
+            "deviceToken": []
+          },
+          {}
+        ],
+        "responses": {
+          "400": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "101": {
+            "description": "升级到 oryumo-stream，要求 HTTPS；仅双方回环允许 HTTP"
+          }
+        }
+      }
+    },
+    "/api/v2/agent/tunnels": {
+      "get": {
+        "summary": "读取本设备工作台与管理能力",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceWorkspace"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "已接入设备免账号发布本设备隧道",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tunnel"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "该草稿对应的已发布隧道已删除，禁止重新发布"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TunnelInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/agent/tunnels/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      ],
+      "patch": {
+        "summary": "已接入设备修改本设备隧道",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tunnel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TunnelUpdate"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "已接入设备删除本设备隧道",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "输入、身份、权限或版本校验未通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "操作成功"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TunnelDelete"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -877,11 +2656,24 @@
           },
           "username": {
             "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "client"
+            ]
+          },
+          "must_change_password": {
+            "type": "boolean",
+            "description": "旧客户端兼容字段，当前策略返回 false。"
           }
         },
         "required": [
           "id",
-          "username"
+          "username",
+          "role",
+          "must_change_password"
         ]
       },
       "Device": {
@@ -920,6 +2712,18 @@
           "online": {
             "type": "boolean",
             "description": "当前是否存在 V2 控制连接，不等同于目标服务健康。"
+          },
+          "connection_paused": {
+            "type": "boolean",
+            "description": "服务端暂停连接时为真，独立于设备登记状态。"
+          },
+          "private": {
+            "type": "boolean",
+            "description": "是否仅允许所属账号通过已登录的桌面客户端访问。"
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "仅授权使用，无管理权限"
           }
         },
         "required": [
@@ -928,7 +2732,8 @@
           "platform",
           "status",
           "created_at",
-          "online"
+          "online",
+          "connection_paused"
         ]
       },
       "Tunnel": {
@@ -992,6 +2797,26 @@
           "access_url": {
             "type": "string",
             "description": "TCP 主机:端口，或包含 HTTP 公网端口的完整 URL。"
+          },
+          "private": {
+            "type": "boolean",
+            "description": "是否仅允许所属账号通过已登录的桌面客户端访问。"
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "仅授权使用，无管理权限"
+          },
+          "access_controlled": {
+            "type": "boolean"
+          },
+          "service_kind": {
+            "type": "string",
+            "enum": [
+              "RDP",
+              "SSH",
+              "WEB",
+              "TCP"
+            ]
           }
         },
         "required": [
@@ -1162,13 +2987,25 @@
             "type": "string"
           },
           "public_port": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535,
+            "description": "TCP 为零或省略时由服务器从允许范围分配，HTTP 使用零。"
           },
           "subdomain": {
             "type": "string"
           },
           "enabled": {
             "type": "boolean"
+          },
+          "request_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "可选的本机草稿标识。同账户同配置重试返回首次创建结果；已删除返回 410。"
+          },
+          "private": {
+            "type": "boolean",
+            "description": "是否仅允许所属账号通过已登录的桌面客户端访问。"
           }
         },
         "required": [
@@ -1227,6 +3064,42 @@
               "device_registration": {
                 "type": "boolean",
                 "const": true
+              },
+              "device_rename": {
+                "type": "boolean",
+                "description": "能否修改设备名称。"
+              },
+              "tunnel_delete": {
+                "type": "boolean",
+                "description": "能否按配置版本删除单条隧道。"
+              },
+              "account_favorites": {
+                "type": "boolean",
+                "description": "同一账户的收藏可跨端同步"
+              },
+              "auto_tcp_port": {
+                "type": "boolean",
+                "description": "TCP 公开端口可交给服务端分配"
+              },
+              "local_drafts": {
+                "type": "boolean",
+                "description": "可通过请求标识安全重试本机草稿发布"
+              },
+              "desktop_remember": {
+                "type": "boolean"
+              },
+              "traffic": {
+                "type": "boolean"
+              },
+              "login_devices": {
+                "type": "boolean"
+              },
+              "private_access": {
+                "type": "boolean",
+                "description": "支持私密访问策略、登录会话清单与撤销。"
+              },
+              "access_control": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -1302,6 +3175,330 @@
           "enrollment_code",
           "expires_at"
         ]
+      },
+      "ByteCount": {
+        "type": "object",
+        "required": [
+          "upload",
+          "download"
+        ],
+        "properties": {
+          "upload": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "download": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "TrafficReport": {
+        "type": "object",
+        "required": [
+          "day",
+          "today",
+          "total",
+          "items"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "today": {
+            "$ref": "#/components/schemas/ByteCount"
+          },
+          "total": {
+            "$ref": "#/components/schemas/ByteCount"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "device_id",
+                "device",
+                "upload",
+                "download"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "device_id": {
+                  "type": "string"
+                },
+                "device": {
+                  "type": "string"
+                },
+                "upload": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "download": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      },
+      "LoginSession": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "current",
+          "expires_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "expires_at": {
+            "type": "integer"
+          }
+        }
+      },
+      "ManagedAccount": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "username": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "client"
+            ]
+          },
+          "must_change_password": {
+            "type": "boolean",
+            "description": "旧客户端兼容字段，当前策略返回 false。"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "role",
+          "must_change_password",
+          "active",
+          "created_at"
+        ]
+      },
+      "AccessRule": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "value"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "account",
+              "device",
+              "ip"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "description": "账号 ID、已接入设备 ID，或来源 IP/CIDR"
+          }
+        }
+      },
+      "DeviceAccess": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "rules"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "rules": {
+            "type": "array",
+            "maxItems": 256,
+            "items": {
+              "$ref": "#/components/schemas/AccessRule"
+            }
+          }
+        }
+      },
+      "AccessDevice": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "windows",
+              "macos",
+              "linux",
+              "other"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "registered",
+              "revoked"
+            ]
+          },
+          "created_at": {
+            "type": "integer"
+          },
+          "online": {
+            "type": "boolean",
+            "description": "当前是否存在 V2 控制连接，不等同于目标服务健康。"
+          },
+          "connection_paused": {
+            "type": "boolean",
+            "description": "服务端暂停连接时为真，独立于设备登记状态。"
+          },
+          "private": {
+            "type": "boolean",
+            "description": "是否仅允许所属账号通过已登录的桌面客户端访问。"
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "仅授权使用，无管理权限"
+          },
+          "owner_id": {
+            "type": "string"
+          },
+          "owner_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "platform",
+          "status",
+          "created_at",
+          "online",
+          "connection_paused"
+        ]
+      },
+      "AccessDevices": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessDevice"
+            }
+          }
+        }
+      },
+      "SharedCatalog": {
+        "type": "object",
+        "required": [
+          "devices",
+          "items"
+        ],
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tunnel"
+            }
+          }
+        }
+      },
+      "DeviceWorkspace": {
+        "type": "object",
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "checked_at": {
+            "type": "integer"
+          },
+          "management": {
+            "type": "boolean"
+          },
+          "private_access": {
+            "type": "boolean"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/Policy"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tunnel"
+            }
+          }
+        }
+      },
+      "TunnelDelete": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
       }
     },
     "securitySchemes": {

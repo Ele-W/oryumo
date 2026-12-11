@@ -25,7 +25,7 @@ func TestPrivateAccessAcrossLogins(t *testing.T) {
 	port := freePort(t)
 	f.service.Policy.PortMin = port
 	f.service.Policy.PortMax = port
-	backend, err := engine.Start(engine.Config{AgentListen: "127.0.0.1:0", HTTPListen: "127.0.0.1:0", PublicIP: "127.0.0.1", Authenticate: f.store.DeviceIdentity, RecordTraffic: f.store.RecordTraffic})
+	backend, err := engine.Start(engine.Config{AgentListen: "127.0.0.1:0", HTTPListen: "127.0.0.1:0", PublicIP: "127.0.0.1", AuthorizePublic: f.store.AuthorizePublic, Authenticate: f.store.DeviceIdentity, RecordTraffic: f.store.RecordTraffic})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,6 +39,7 @@ func TestPrivateAccessAcrossLogins(t *testing.T) {
 	f.service.Notify = worker.Wake
 	device, code := f.device(f.a, "现场设备")
 	token := f.expect(f.a, "POST", "/devices/enroll", map[string]string{"code": code}, 200)["device_token"].(string)
+	allowFixturePublic(t, f, device)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go agent.Run(ctx, agent.Config{Bridge: backend.AgentAddress(), Token: token, RetryInterval: 20 * time.Millisecond})

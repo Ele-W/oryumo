@@ -36,6 +36,8 @@ export component TaskSheet inherits FocusScope {
     // 详情抽屉复用原编辑操作，公开入口保持只读，避免把分配地址误改为设备侧目标。
     in property <string> entry-kind; in property <string> entry-status; in property <string> entry-address;
     in property <bool> entry-draft; in property <bool> entry-favorite; in property <bool> entry-locked;
+    // 共享使用者只有连接权限，不显示登录编辑或其他资源管理操作。
+    in property <bool> entry-shared;
     in property <bool> can-delete; in-out property <bool> tunnel-enabled;
     in-out property <string> login-server;
     in-out property <string> login-name;
@@ -52,7 +54,7 @@ export component TaskSheet inherits FocusScope {
     // 详情面板按窗口比例伸缩，宽屏限制最大宽度，小窗口保留四周安全边距。
     private property <length> inset: root.width < 1000px || root.height < 600px ? 12px : 20px;
     private property <bool> is-form: editing || mode == "device" || mode == "rename";
-    private property <string> heading: inspector ? "隧道详情" : mode == "traffic" ? "流量统计" : mode == "logins" ? "登录设备" : mode == "confirm-access" ? "确认更改访问权限" : mode == "local-address" ? "本机私密入口" : mode == "new" ? "新建隧道" : mode == "device" ? "接入设备" : mode == "rename" ? "重命名设备" : mode == "delete" ? "删除隧道" : mode == "receipt" ? "服务端最近回执" : "发布状态";
+    private property <string> heading: inspector ? "隧道详情" : mode == "traffic" ? "流量统计" : mode == "logins" ? "登录设备" : mode == "confirm-access" ? "确认更改访问权限" : mode == "local-address" ? "本机授权入口" : mode == "new" ? "新建隧道" : mode == "device" ? "接入设备" : mode == "rename" ? "重命名设备" : mode == "delete" ? "删除隧道" : mode == "receipt" ? "服务端最近回执" : "发布状态";
     init => { self.focus(); }
     key-pressed(e) => {
         if !root.busy && e.text == Key.Escape { root.dismiss(); return accept; }
@@ -118,7 +120,7 @@ export component TaskSheet inherits FocusScope {
             // 表单主体只负责编辑与滚动，保存和取消不参与滚动，始终位于面板底部。
             if root.inspector: TunnelEditor {
                 editable: root.mode == "edit"; busy: root.busy; draft: root.entry-draft; locked: root.entry-locked;
-                favorite: root.entry-favorite; can-delete: root.can-delete; can-private: root.can-private; guest: root.guest; forced: root.forced;
+                shared: root.entry-shared; favorite: root.entry-favorite; can-delete: root.can-delete && !root.entry-shared; can-private: root.can-private && !root.entry-shared; guest: root.guest; forced: root.forced;
                 status: root.entry-status; address: root.entry-address; report: root.report; error: root.error;
                 field-name <=> root.field-name; target <=> root.target; port <=> root.port; kind <=> root.kind;
                 visibility <=> root.visibility; tunnel-enabled <=> root.tunnel-enabled;
@@ -158,7 +160,7 @@ export component TaskSheet inherits FocusScope {
                 if root.mode == "confirm-access": Action { name: "确认更改"; available: !root.busy; destructive: true; invoke => { root.session-action("confirm-access"); } }
                 if root.mode == "account": Action { name: "退出登录"; available: !root.busy; invoke => { root.session-action("sign-out"); } }
                 if root.is-form: Action { name: root.draft-form ? "保存本机草稿" : root.editing ? "保存隧道" : root.mode == "device" ? "接入本机" : "保存设备名称"; height: root.inspector ? 40px : 34px; min-width: root.inspector ? 128px : 90px; primary: true; available: !root.busy; invoke => { root.submit(); } }
-                if root.mode == "inspect" && !root.entry-locked: Action { name: "登录后编辑"; primary: true; available: !root.busy; invoke => { root.session-action("edit"); } }
+                if root.mode == "inspect" && !root.entry-locked && !root.entry-shared: Action { name: "登录后编辑"; primary: true; available: !root.busy; invoke => { root.session-action("edit"); } }
                 if root.mode == "delete": Action { name: "确认删除此隧道"; destructive: true; available: !root.busy; invoke => { root.remove(); } }
             }
         }

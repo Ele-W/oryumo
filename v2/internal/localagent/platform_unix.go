@@ -115,6 +115,23 @@ func Call(ctx context.Context, dir string, request Request) (Response, error) {
 	return response, err
 }
 
+// dialLocal 在升级业务流前复查对端系统用户，不允许跨用户借用设备身份。
+func dialLocal(ctx context.Context, dir string) (net.Conn, error) {
+	path, err := socketPath(dir)
+	if err != nil {
+		return nil, err
+	}
+	c, err := (&net.Dialer{}).DialContext(ctx, "unix", path)
+	if err != nil {
+		return nil, err
+	}
+	if !sameUser(c.(*net.UnixConn)) {
+		c.Close()
+		return nil, errors.New("后台服务不属于当前系统用户")
+	}
+	return c, nil
+}
+
 func Run(parent context.Context, dir string) error {
 	return RunWithStartMode(parent, dir, true)
 }

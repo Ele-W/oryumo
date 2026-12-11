@@ -10,7 +10,17 @@ import { TaskSheet } from "task-sheet.slint";
 
 // 标识用于跨设备区分同名服务；单个账户驱动侧栏、主列表和检查器。
 export struct DeviceItem { id: string, name: string, detail: string, online: bool, total: int }
-export struct TunnelItem { id: string, name: string, device: string, kind: string, status: string, tone: color, target: string, endpoint: string, favorite: bool, draft: bool, locked: bool, enabled: bool }
+export struct TunnelItem { id: string, name: string, device: string, kind: string, status: string, tone: color, target: string, endpoint: string, connection-port: string, favorite: bool, draft: bool, locked: bool, enabled: bool, shared: bool }
+
+// 卡片与列表共用入口行；端口独立保留宽度，长域名只省略地址部分。
+component ConnectionEntry inherits HorizontalLayout {
+    in property <string> endpoint;
+    in property <string> port;
+    spacing: 8px;
+    Label { text: root.port.is-empty ? "连接入口" : "连接端口 " + root.port;
+        min-width: self.preferred-width; horizontal-stretch: 0; font-size: 12px; color: Skin.accent; }
+    Note { text: root.endpoint; min-width: 0px; horizontal-stretch: 1; }
+}
 
 // 导航和表格使用不同的选区样式，键盘焦点始终独立可见。
 component Selectable inherits Hit {
@@ -26,12 +36,12 @@ component TunnelCard inherits Rectangle {
     in property <bool> busy;
     callback pick(); callback open(); callback details();
     min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
-    height: 122px; border-radius: 11px; border-width: 1px;
+    height: 148px; border-radius: 11px; border-width: 1px;
     background: chosen ? Skin.selection : header.hover ? Skin.hover : Skin.panel;
     border-color: header.focused ? Skin.accent : chosen ? Skin.selection-line : Skin.dark ? Skin.line : transparent;
     // 两行分别承担识别和定位；长设备名省略时仍为右侧的完整状态文字预留空间。
     header := Hit { x: 0px; y: 0px; width: root.width; height: 76px; name: root.tunnel.name + "，" + root.tunnel.device + "，" + root.tunnel.status;
-    accessible-description: root.tunnel.kind + "，目标 " + root.tunnel.target; invoke => { root.pick(); }
+    accessible-description: root.tunnel.kind + "，连接入口 " + root.tunnel.endpoint + "，连接端口 " + root.tunnel.connection-port + "，设备侧目标 " + root.tunnel.target; invoke => { root.pick(); }
     HorizontalLayout { padding-left: 14px; padding-right: 17px; spacing: 10px;
         Rectangle { width: 32px;
             ServiceMark { kind: root.tunnel.kind; size: 32px; y: (parent.height - self.height)/2; }
@@ -48,7 +58,10 @@ component TunnelCard inherits Rectangle {
         }
     }
     }
-    HorizontalLayout { y: 79px; height: 29px; padding-left: 12px; padding-right: 12px; spacing: 7px;
+    // 入口紧邻快速打开，真实连接端口始终保留独立的展示位置。
+    ConnectionEntry { y: 76px; height: 20px; padding-left: 14px; padding-right: 14px;
+        endpoint: root.tunnel.endpoint; port: root.tunnel.connection-port; }
+    HorizontalLayout { y: 105px; height: 29px; padding-left: 12px; padding-right: 12px; spacing: 7px;
         Action { name: "快速打开"; height: 29px; horizontal-stretch: 1;
             glyph: @image-url("../assets/icons/ExternalLink.svg"); available: !Skin.modal && !root.busy && !root.tunnel.draft && root.tunnel.status == "运行中";
             opacity: self.available ? 1 : 0.45;
@@ -235,8 +248,9 @@ export component Workspace inherits Window {
                         }
                         if root.tunnels.length > 0 && !root.card-view: ScrollView { horizontal-scrollbar-policy: always-off;
                             VerticalLayout { alignment: start; spacing: 1px; padding-top: 4px; padding-bottom: 4px;
-                                for t in root.tunnels: Rectangle { height: 82px; border-radius: 9px; background: root.selected.id == t.id ? Skin.selection : transparent;
+                                for t in root.tunnels: Rectangle { height: 106px; border-radius: 9px; background: root.selected.id == t.id ? Skin.selection : transparent;
                                 Selectable { x: 0px; y: 0px; width: parent.width; name: t.name + "，" + t.device + "，" + t.status; chosen: root.selected.id == t.id; height: 44px; invoke => { root.pick(t.id); }
+                                    accessible-description: "连接入口 " + t.endpoint + "，连接端口 " + t.connection-port + "，设备侧目标 " + t.target;
                                     HorizontalLayout { padding-left: 9px; padding-right: 16px; spacing: 8px;
                                         Rectangle { width: 32px; ServiceMark { kind: t.kind; y: (parent.height - self.height)/2; } }
                                         VerticalLayout { alignment: center; spacing: 1px; horizontal-stretch: 1;
@@ -246,8 +260,11 @@ export component Workspace inherits Window {
                                         StateMark { width: 63px; value: t.status; tone: Skin.state-color(t.tone); }
                                     }
                                 }
-                                HorizontalLayout { y: 46px; height: 27px; padding-left: 49px; padding-right: 12px; spacing: 7px;
-                                    Note { text: t.target; horizontal-stretch: 1; }
+                                // 连接入口独占一行，设备侧目标保留在操作行，避免混淆内外端口。
+                                ConnectionEntry { y: 44px; height: 20px; padding-left: 49px; padding-right: 12px;
+                                    endpoint: t.endpoint; port: t.connection-port; }
+                                HorizontalLayout { y: 70px; height: 27px; padding-left: 49px; padding-right: 12px; spacing: 7px;
+                                    Note { text: "设备侧 " + t.target; horizontal-stretch: 1; }
                                     Action { name: "快速打开"; height: 27px; available: !Skin.modal && !root.busy && !t.draft && t.status == "运行中"; opacity: self.available ? 1 : 0.45; invoke => { root.pick(t.id); root.action("open"); } }
                                     Action { name: "详情"; height: 27px; available: !Skin.modal && !root.busy; invoke => { root.pick(t.id); root.action("details"); } }
                                 }
@@ -319,6 +336,7 @@ export component Workspace inherits Window {
         mode: root.mode; owner: root.selected.device; tunnel: root.selected.name;
         entry-kind: root.selected.kind; entry-status: root.selected.status; entry-address: root.selected.endpoint;
         entry-draft: root.selected.draft; entry-favorite: root.selected.favorite; entry-locked: root.selected.locked;
+        entry-shared: root.selected.shared;
         can-delete: root.can-delete; tunnel-enabled <=> root.form-enabled;
         report: root.report; error: root.error; draft-form: (!root.signed-in && root.mode == "new") || (root.selected.draft && root.mode == "edit"); choose-device: root.mode == "new" && (root.scope == "all" || root.scope == "favorites");
         options: root.options; device <=> root.form-device; kind <=> root.form-kind;

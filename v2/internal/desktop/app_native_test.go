@@ -46,7 +46,7 @@ func TestDesktopNativeLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	backend, err := engine.Start(engine.Config{AgentListen: "127.0.0.1:0", PublicIP: "127.0.0.1", HTTPListen: "127.0.0.1:0", Authenticate: store.DeviceIdentity})
+	backend, err := engine.Start(engine.Config{AgentListen: "127.0.0.1:0", PublicIP: "127.0.0.1", HTTPListen: "127.0.0.1:0", AuthorizePublic: store.AuthorizePublic, Authenticate: store.DeviceIdentity})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,6 +126,14 @@ func TestDesktopNativeLifecycle(t *testing.T) {
 		t.Fatal("等待超时：", label)
 	}
 	wait("真实后台连接", func() bool { s, err := app.Local("status"); return err == nil && s.Connected })
+	// 原有生命周期场景显式允许测试来源，继续验证窗口退出不影响授权的公开转发。
+	account, _, err := store.PasswordRecord(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.SetDeviceAccess(ctx, account.ID, id, domain.DeviceAccess{Version: 1, Rules: []domain.AccessRule{{Kind: "ip", Value: "127.0.0.1"}}}, nil); err != nil {
+		t.Fatal(err)
+	}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

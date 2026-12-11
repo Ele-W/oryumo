@@ -35,6 +35,8 @@ type Account struct {
 
 // Device 表示账户所属设备；登记完成仅证明持有凭据，不代表已经联网。
 type Device struct {
+	// Shared 只表示访问使用权，不能据此修改设备、凭据或隧道。
+	Shared   bool   `json:"shared,omitempty"`
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Platform string `json:"platform"`
@@ -49,6 +51,11 @@ type Device struct {
 
 // Tunnel 同时保留用户期望状态和应用阶段，禁止用保存成功冒充转发成功。
 type Tunnel struct {
+	// AccessControlled 表示资源来自受白名单保护的服务端；真实入口必须执行授权检查。
+	AccessControlled bool `json:"access_controlled"`
+	// Shared 标记仅有使用权的资源，服务类型用于隐藏内网目标后仍提供快捷打开。
+	Shared      bool   `json:"shared,omitempty"`
+	ServiceKind string `json:"service_kind,omitempty"`
 	// 计量归属只在服务端调和快照中赋值，任何管理接口均不接受或返回此字段。
 	TrafficOwner string `json:"-"`
 	// Private 控制实际转发入口的访问权限。

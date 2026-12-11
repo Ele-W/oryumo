@@ -32,6 +32,8 @@ pub enum Command {
     Bridge(Value),
     /// 请求仅在当前电脑有效的通用 TCP 入口，不带出会话凭证。
     PrivateAddress(String),
+    /// 账号或设备白名单认证后的通用 TCP 入口。
+    AccessAddress(String, String),
     // 配置已导入、密钥兑换失败也是有效业务回执，必须将具体结果传回窗口。
     Import,
     CheckUpdate,
@@ -178,8 +180,18 @@ pub fn run(
                     local_address =
                         Some(b.call(json!({"operation":"private_endpoint","argument":id}))?);
                 }
+                Command::AccessAddress(id, source) => {
+                    local_address = Some(b.call(
+                        json!({"operation":"access_endpoint","argument":id,"server_id":source}),
+                    )?);
+                }
                 Command::Bridge(req) => {
-                    let _: Value = b.call(req)?;
+                    // 设备管理返回 HTTP 业务回执，必须检查状态，不能把拒绝授权显示成保存成功。
+                    if req["operation"] == "device_request" {
+                        data::decode(b.call(req)?)?;
+                    } else {
+                        let _: Value = b.call(req)?;
+                    }
                 }
                 Command::Import => {
                     let imported: Option<crate::state::Server> =

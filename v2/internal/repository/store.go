@@ -64,7 +64,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	if version > 8 {
+	if version > 9 {
 		db.Close()
 		return nil, fmt.Errorf("数据库版本 %d 高于当前程序支持的版本", version)
 	}
@@ -221,6 +221,24 @@ func Open(path string) (*Store, error) {
 		if err != nil {
 			db.Close()
 			return nil, err
+		}
+	}
+	if version < 9 {
+		// 白名单默认不授予额外权限，旧的公开入口升级后同样执行身份或来源地址检查。
+		tx, migrationErr := db.Begin()
+		if migrationErr == nil {
+			_, migrationErr = tx.Exec(`ALTER TABLE devices ADD COLUMN access_version INTEGER NOT NULL DEFAULT 1;
+		CREATE TABLE device_access_rules(device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,kind TEXT NOT NULL CHECK(kind IN ('account','device','ip')),value TEXT NOT NULL,PRIMARY KEY(device_id,kind,value));
+		PRAGMA user_version=9;`)
+			if migrationErr == nil {
+				migrationErr = tx.Commit()
+			} else {
+				tx.Rollback()
+			}
+		}
+		if migrationErr != nil {
+			db.Close()
+			return nil, migrationErr
 		}
 	}
 	return s, nil

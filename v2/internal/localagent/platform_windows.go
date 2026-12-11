@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -149,6 +150,15 @@ func Call(ctx context.Context, dir string, request Request) (Response, error) {
 	var res Response
 	err = readPacket(c, &res)
 	return res, err
+}
+
+// dialLocal 复用当前用户专属命名管道，业务流沿用操作系统权限边界。
+func dialLocal(ctx context.Context, dir string) (net.Conn, error) {
+	name, err := pipeName(dir)
+	if err != nil {
+		return nil, err
+	}
+	return winio.DialPipeContext(ctx, name)
 }
 
 // Run 将操作系统 ACL 与每次请求的账户证明组合，独立于桌面窗口生存。

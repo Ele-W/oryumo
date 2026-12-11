@@ -202,7 +202,7 @@ func Allowed(method, path string) bool {
 	if method == "PATCH" && favoritePath.MatchString(path) {
 		return true
 	}
-	if method == "GET" && (path == "/session" || path == "/devices" || path == "/tunnels" || path == "/activity" || path == "/favorites") {
+	if method == "GET" && (path == "/session" || path == "/devices" || path == "/tunnels" || path == "/activity" || path == "/favorites" || path == "/shared/catalog") {
 		return true
 	}
 	if method == "POST" && (path == "/tunnels" || path == "/devices" || path == "/auth/logout") {

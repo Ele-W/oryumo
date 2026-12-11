@@ -16,10 +16,16 @@ import (
 
 // PrivateStream 为一条真实业务连接重新验证当前账号，不缓存访问凭证或复用其他隧道的流。
 func (c *Client) PrivateStream(ctx context.Context, id string) (net.Conn, error) {
+	proof := c.SessionProof()
+	return accessStream(ctx, c.Profile, id, "/tunnels/", http.Header{"Cookie": []string{proof.Cookie}, "X-CSRF-Token": []string{proof.CSRF}, "X-ORYUMO-Account": []string{c.Account}})
+}
+
+// accessStream 共用经过证书校验的升级握手，所有身份材料只发送给固定服务器来源。
+func accessStream(ctx context.Context, profile Profile, id, prefix string, headers http.Header) (net.Conn, error) {
 	if !privateTunnelID.MatchString(id) {
 		return nil, errors.New("隧道标识无效")
 	}
-	u, err := url.Parse(c.Profile.Server)
+	u, err := url.Parse(profile.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +43,7 @@ func (c *Client) PrivateStream(ctx context.Context, id string) (net.Conn, error)
 	handshake, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	if u.Scheme == "https" {
-		cfg, err := TLSConfig(c.Profile)
+		cfg, err := TLSConfig(profile)
 		if err != nil {
 			return nil, err
 		}
@@ -62,14 +68,11 @@ func (c *Client) PrivateStream(ctx context.Context, id string) (net.Conn, error)
 	}()
 	deadline, _ := handshake.Deadline()
 	conn.SetDeadline(deadline)
-	req, err := http.NewRequest("POST", c.Profile.Server+"/api/v2/tunnels/"+id+"/access", nil)
+	req, err := http.NewRequest("POST", profile.Server+"/api/v2"+prefix+id+"/access", nil)
 	if err != nil {
 		return nil, err
 	}
-	proof := c.SessionProof()
-	req.Header.Set("Cookie", proof.Cookie)
-	req.Header.Set("X-CSRF-Token", proof.CSRF)
-	req.Header.Set("X-ORYUMO-Account", c.Account)
+	req.Header = headers.Clone()
 	req.Header.Set("Connection", "Upgrade")
 	req.Header.Set("Upgrade", "oryumo-stream")
 	if err = req.Write(conn); err != nil {

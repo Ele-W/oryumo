@@ -77,6 +77,8 @@ td small { display: block; }
 .device-list, .event-list { list-style: none; padding: 0; margin: 0; }
 .device-list li { display: grid; grid-template-columns: 24px minmax(120px, 1fr) auto auto; align-items: center; gap: 14px; padding: 18px 8px; border-bottom: 1px solid var(--line); }
 .device-list small { display: block; }
+/* 操作按钮按可用宽度自然换行，窄屏也能直接访问换钥、暂停和撤销。 */
+.device-list .row-actions { flex-wrap: wrap; gap: 6px; }
 .event-list li { display: flex; align-items: center; gap: 16px; padding: 16px 5px; border-bottom: 1px solid var(--line); }
 .event-list strong { font-weight: 400; }
 .event-list time { margin-left: auto; font-size: 12px; color: var(--muted); }
@@ -112,6 +114,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .login-card { width: min(420px, 100%); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--bg); padding: 32px; }
 .login-card h1 { margin-top: 28px; font-size: 23px; }
 .login-card form { display: grid; gap: 18px; margin-top: 28px; }
+.login-card .remember-login { display: flex; align-items: center; gap: 8px; }
 .login-note { display: flex; gap: 8px; align-items: flex-start; color: var(--muted); font-size: 12px; margin-top: 24px; }
 .startup { display: grid; place-items: center; min-height: 100dvh; color: var(--muted); }
 .refreshing { animation: spin 1.5s linear infinite; }
@@ -167,3 +170,15 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .icon-button { width: 44px; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; scroll-behavior: auto !important; } }
+
+/* 密码表单沿用工作台现有控件，窄屏的账号操作可以换行。 */
+.credential-form { display: grid; gap: 14px; width: min(100%, 380px); }
+.credential-form small { color: var(--muted); }
+.account-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.account-tools h2 { flex: 1; }
+.account-list li { grid-template-columns: minmax(0, 1fr) auto; }
+.account-list strong { overflow-wrap: anywhere; }
+/* 兼容 HTTP 网页的同步复制，临时文本域不参与页面布局。 */
+.copy-source { position: fixed; left: -10000px; top: 0; }
+.account-dialog { width: min(420px, 92vw); padding: 22px; border-radius: 12px; }
+.overview-panel details > summary { cursor: pointer; margin: 12px 0; }

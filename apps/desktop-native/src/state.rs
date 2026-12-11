@@ -75,6 +75,16 @@ pub struct Server {
 /// 隧道配置和实际应用回执分别展示，保存成功不会直接显示为运行中。
 #[derive(Clone, Deserialize)]
 pub struct Tunnel {
+    /// 受控资源通过客户端认证流打开；共享使用权不包含修改权限。
+    #[serde(default)]
+    pub access_controlled: bool,
+    #[serde(default)]
+    pub shared: bool,
+    #[serde(default)]
+    pub service_kind: String,
+    /// 仅由本机后台协商的设备管理能力赋值，不能从显示名称推断权限。
+    #[serde(default)]
+    pub device_managed: bool,
     /// 私密资源的连接入口由当前登录的后台创建。
     #[serde(default)]
     pub private: bool,
@@ -101,6 +111,42 @@ impl Tunnel {
         } else {
             &self.access_url
         }
+    }
+    /// 连接端口只取服务端的访问入口，不能把设备侧目标端口当作外部连接端口。
+    pub fn connection_port(&self) -> Option<u16> {
+        // 私密隧道按需创建本机入口，尚未创建时没有可展示的固定连接端口。
+        if self.private {
+            return None;
+        }
+        let address = self.address();
+        let (authority, default_port) = if let Some(value) = address.strip_prefix("https://") {
+            (value, Some(443))
+        } else if let Some(value) = address.strip_prefix("http://") {
+            (value, Some(80))
+        } else {
+            (address, None)
+        };
+        // 路径、查询参数和片段中的数字不属于端口；无显式端口的网页沿用协议默认值。
+        let authority = authority.split(['/', '?', '#']).next()?;
+        if authority.is_empty() {
+            return None;
+        }
+        let port = if authority.starts_with('[') {
+            // IPv6 地址自身包含冒号，必须先跨过方括号再读取端口。
+            let (_, suffix) = authority.split_once(']')?;
+            if suffix.is_empty() {
+                return default_port;
+            }
+            suffix.strip_prefix(':')?
+        } else if let Some((host, port)) = authority.rsplit_once(':') {
+            if host.is_empty() || host.contains(':') {
+                return None;
+            }
+            port
+        } else {
+            return default_port;
+        };
+        port.parse::<u16>().ok().filter(|value| *value != 0)
     }
     /// 只有真实连接存在且最新版本生效，才允许打开连接工具。
     pub fn ready(&self, connected: bool) -> bool {

@@ -84,7 +84,7 @@ func newManager(ctx context.Context, dir string, shutdown context.CancelFunc, re
 // Handle 的公开 presence 只返回服务存在和是否绑定，不返回账户、设备名、状态和日志。
 func (m *Manager) Handle(req Request) Response {
 	// 诊断与工作台仅复制当前绑定，不在网络等待期间占用启停操作锁。
-	if req.Operation == "key-workspace" || req.Operation == "key-diagnose" {
+	if req.Operation == "key-workspace" || req.Operation == "key-diagnose" || req.Operation == "key-request" {
 		return m.handleWorkbench(req)
 	}
 	m.operation.Lock()

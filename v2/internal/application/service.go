@@ -120,7 +120,7 @@ func (s *Service) CreateDevice(ctx context.Context, owner, nameValue, platform s
 }
 
 // CreateTunnel 从管理员策略构造入口，不能由用户传入完整公网地址或所有者。
-func (s *Service) CreateTunnel(ctx context.Context, owner string, in domain.TunnelInput) (domain.Tunnel, error) {
+func (s *Service) CreateTunnel(ctx context.Context, owner string, in domain.TunnelInput, deviceToken ...string) (domain.Tunnel, error) {
 	if !name(in.Name) || !target(in.Target) || len(in.DeviceID) != 64 || (in.RequestID != "" && !draftKeyPattern.MatchString(in.RequestID)) {
 		return domain.Tunnel{}, fmt.Errorf("%w：请检查名称、设备与本地目标（主机:端口）", domain.ErrInvalid)
 	}
@@ -146,7 +146,7 @@ func (s *Service) CreateTunnel(ctx context.Context, owner string, in domain.Tunn
 	default:
 		return domain.Tunnel{}, fmt.Errorf("%w：首阶段仅接受 TCP 和 HTTP 配置", domain.ErrInvalid)
 	}
-	t, err := s.Store.CreateTunnel(ctx, owner, in, endpoint, s.Policy)
+	t, err := s.Store.CreateTunnel(ctx, owner, in, endpoint, s.Policy, deviceToken...)
 	if err == nil && s.Notify != nil {
 		s.Notify()
 	}
@@ -154,11 +154,11 @@ func (s *Service) CreateTunnel(ctx context.Context, owner string, in domain.Tunn
 }
 
 // UpdateTunnel 更换公开入口的操作尚未开放，避免提前释放原有预留。
-func (s *Service) UpdateTunnel(ctx context.Context, owner, id string, in domain.TunnelUpdate) (domain.Tunnel, error) {
+func (s *Service) UpdateTunnel(ctx context.Context, owner, id string, in domain.TunnelUpdate, deviceToken ...string) (domain.Tunnel, error) {
 	if !name(in.Name) || !target(in.Target) || in.Version < 1 {
 		return domain.Tunnel{}, fmt.Errorf("%w：请检查名称、目标地址与配置版本", domain.ErrInvalid)
 	}
-	t, err := s.Store.UpdateTunnel(ctx, owner, id, in)
+	t, err := s.Store.UpdateTunnel(ctx, owner, id, in, deviceToken...)
 	if err == nil {
 		if !in.Enabled && s.Engine != nil {
 			s.Engine.StopTunnel(id)

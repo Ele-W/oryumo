@@ -32,11 +32,13 @@ type Engine interface {
 
 // Config 的监听地址只能由管理员配置，用户目标仅由 Agent 在设备侧访问。
 type Config struct {
-	AgentListen  string
-	PublicIP     string
-	HTTPListen   string
-	TLS          *tls.Config
-	Authenticate func(context.Context, string) (string, error)
+	// AuthorizePublic 按真实连接地址检查公开入口；受控资源缺少检查器时拒绝访问。
+	AuthorizePublic func(context.Context, domain.Tunnel, string) bool
+	AgentListen     string
+	PublicIP        string
+	HTTPListen      string
+	TLS             *tls.Config
+	Authenticate    func(context.Context, string) (string, error)
 	// 仅记录业务数据连接已成功读写的字节，不包含控制通道和 TLS 握手。
 	RecordTraffic func(domain.Tunnel, int, int)
 }

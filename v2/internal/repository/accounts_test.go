@@ -42,7 +42,7 @@ func TestPasswordPolicyMigration(t *testing.T) {
 	if err = store.CreateSession(ctx, user.ID, "old-session", "old-csrf", time.Now().Add(time.Hour).Unix(), "", legacy, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = store.db.Exec("PRAGMA user_version=7"); err != nil {
+	if _, err = store.db.Exec("DROP TABLE device_access_rules; ALTER TABLE devices DROP COLUMN access_version; PRAGMA user_version=7"); err != nil {
 		t.Fatal(err)
 	}
 	if err = store.Close(); err != nil {

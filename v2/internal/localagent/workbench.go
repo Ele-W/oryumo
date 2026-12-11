@@ -77,6 +77,16 @@ func (m *Manager) handleWorkbench(req Request) Response {
 	}
 	ctx, cancel := context.WithTimeout(m.ctx, 22*time.Second)
 	defer cancel()
+	if req.Operation == "key-request" {
+		if saved == nil {
+			return Response{Error: "请先使用设备密钥接入此电脑"}
+		}
+		reply, err := desktopnet.DeviceRequest(ctx, saved.Profile, saved.Token, req.Method, req.Path, req.Body)
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		return Response{Reply: &reply}
+	}
 	if req.Operation == "key-workspace" {
 		if saved == nil {
 			return Response{Error: "请先使用设备密钥接入此电脑"}

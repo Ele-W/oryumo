@@ -84,7 +84,11 @@ func testMacUpdate(t *testing.T, oldArchive, nextArchive string, success, paused
 	if err != nil {
 		t.Fatal(err)
 	}
-	backend, err := engine.Start(engine.Config{AgentListen: "127.0.0.1:0", PublicIP: "127.0.0.1", Authenticate: store.DeviceIdentity})
+	// 更新回归保留实际转发验证，显式授权测试来源，避免依赖旧版默认公开行为。
+	if err = store.SetDeviceAccess(ctx, account.ID, device.ID, domain.DeviceAccess{Version: 1, Rules: []domain.AccessRule{{Kind: "ip", Value: "127.0.0.1"}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	backend, err := engine.Start(engine.Config{AgentListen: "127.0.0.1:0", PublicIP: "127.0.0.1", Authenticate: store.DeviceIdentity, AuthorizePublic: store.AuthorizePublic})
 	if err != nil {
 		t.Fatal(err)
 	}

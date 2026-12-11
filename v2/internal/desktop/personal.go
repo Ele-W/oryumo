@@ -48,7 +48,9 @@ type localSource struct {
 	ServerID  string                 `json:"server_id"`
 	Name      string                 `json:"name"`
 	Workspace domain.DeviceWorkspace `json:"workspace"`
-	Error     string                 `json:"error,omitempty"`
+	// 共享清单由同一来源的设备凭据授权，未授权设备不会出现在此字段。
+	Catalog domain.SharedCatalog `json:"catalog"`
+	Error   string               `json:"error,omitempty"`
 }
 
 // localSources 从旧版默认目录和各服务器目录读取真正绑定的设备。单个源离线不遮盖其他设备。
@@ -68,6 +70,11 @@ func (a *App) localSources() ([]localSource, error) {
 			source.Error = e.Error()
 			// 离线时仍按本机绑定记录识别归属，以便保存和修改待同步草稿。
 			_, source.Workspace.DeviceID, _ = localagent.BindingIdentity(dir)
+		}
+		if w.Management {
+			if reply, err := a.deviceRequest(serverID, "GET", "/shared/catalog", ""); err == nil && reply.Status == 200 {
+				_ = json.Unmarshal([]byte(reply.Body), &source.Catalog)
+			}
 		}
 		sources = append(sources, source)
 	}
@@ -104,6 +111,10 @@ func (a *App) openAccountTunnel(id, kind, user string) error {
 	for _, current := range w.Items {
 		if current.ID != id {
 			continue
+		}
+		// 所属账号同样使用认证流，无须把办公电脑公网 IP 额外加入白名单。
+		if current.AccessControlled {
+			return a.openAuthorizedTunnel("", id, kind, user)
 		}
 		// 私密连接通过当前账号的本机入口调用系统工具，访客入口不经过此分支。
 		if current.Private {

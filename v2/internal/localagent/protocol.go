@@ -23,6 +23,10 @@ type Request struct {
 	EnrollmentCode string             `json:"enrollment_code,omitempty"`
 	ConfirmReset   bool               `json:"confirm_reset,omitempty"`
 	TunnelID       string             `json:"tunnel_id,omitempty"`
+	// API 请求只在固定白名单路径中执行，不能指定服务器或携带设备凭据。
+	Method string `json:"method,omitempty"`
+	Path   string `json:"path,omitempty"`
+	Body   string `json:"body,omitempty"`
 }
 
 // Status 只在账户证明通过后返回；不匹配时响应中没有旧账户的设备和日志。
@@ -45,6 +49,7 @@ type Response struct {
 	Error       string                  `json:"error,omitempty"`
 	Workspace   *domain.DeviceWorkspace `json:"workspace,omitempty"`
 	Diagnostics *DiagnosticReport       `json:"diagnostics,omitempty"`
+	Reply       *desktopnet.Response    `json:"reply,omitempty"`
 }
 
 // writePacket 和 readPacket 用有界长度封装 IPC，原始会话证明不会进入日志。
@@ -93,6 +98,8 @@ func serve(ctx context.Context, listener net.Listener, manager *Manager) error {
 	var pending sync.WaitGroup
 	defer pending.Wait()
 	slots := make(chan struct{}, 16)
+	// 业务流有独立配额，不能耗尽状态查询和暂停操作使用的控制槽位。
+	streams := make(chan struct{}, 128)
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -104,11 +111,29 @@ func serve(ctx context.Context, listener net.Listener, manager *Manager) error {
 		select {
 		case slots <- struct{}{}:
 			pending.Go(func() {
-				defer func() { <-slots }()
+				released := false
+				defer func() {
+					if !released {
+						<-slots
+					}
+				}()
 				defer conn.Close()
 				conn.SetDeadline(time.Now().Add(30 * time.Second))
 				var req Request
 				if readPacket(conn, &req) == nil {
+					if req.Operation == "key-access-stream" {
+						select {
+						case streams <- struct{}{}:
+							defer func() { <-streams }()
+						default:
+							writePacket(conn, Response{Error: "设备访问连接数已达上限"})
+							return
+						}
+						<-slots
+						released = true
+						manager.serveAccessStream(ctx, conn, req.TunnelID)
+						return
+					}
 					writePacket(conn, manager.Handle(req))
 				}
 			})

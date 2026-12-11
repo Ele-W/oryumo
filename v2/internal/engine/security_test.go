@@ -16,7 +16,7 @@ import (
 // TestDataTicketIsolation 用真实网络伪装错误设备，验证控制身份和一次性数据票据不能相互替代。
 func TestDataTicketIsolation(t *testing.T) {
 	a, b := strings.Repeat("a", 64), strings.Repeat("b", 64)
-	e, err := Start(Config{AgentListen: "127.0.0.1:0", PublicIP: "127.0.0.1", Authenticate: func(_ context.Context, token string) (string, error) {
+	e, err := Start(Config{AgentListen: "127.0.0.1:0", PublicIP: "127.0.0.1", AuthorizePublic: func(context.Context, domain.Tunnel, string) bool { return true }, Authenticate: func(_ context.Context, token string) (string, error) {
 		if token == a || token == b {
 			return token, nil
 		}

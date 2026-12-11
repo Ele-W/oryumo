@@ -72,7 +72,7 @@ func TestVersionOneMigration(t *testing.T) {
 	if err = s.db.QueryRow(`SELECT COUNT(*) FROM pragma_foreign_key_check`).Scan(&violations); err != nil || violations != 0 {
 		t.Fatal("升级后外键不一致", err)
 	}
-	if err = s.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 8 {
+	if err = s.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 9 {
 		t.Fatal("升级版本错误", err)
 	}
 	// 历史设备迁移后默认可连接，随后设置的暂停必须在重新打开数据库后继续生效。

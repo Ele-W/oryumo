@@ -6,6 +6,8 @@ import { Skin, Label, Note, Action, StateMark } from "desktop-controls.slint";
 // 详情主体独立滚动，输入值与原编辑表单双向绑定，保存仍由原控制器统一提交。
 export component TunnelEditor inherits ScrollView {
     in property <bool> editable;
+    // 授权共享条目不展示服务端已脱敏的内网目标，也不提供收藏或修改入口。
+    in property <bool> shared;
     in property <bool> busy;
     in property <bool> draft;
     in property <bool> locked;
@@ -44,7 +46,8 @@ export component TunnelEditor inherits ScrollView {
             EditorField { title: "隧道名称";
                 EditorInput { text <=> root.field-name; input-label: "隧道名称"; placeholder: "给这个连接起个名字"; read-only: !root.editable; enabled: !root.busy; }
             }
-            EditorField { title: "设备侧目标地址"; hint: "设备实际监听的 IP 和端口，例如 127.0.0.1:3389。";
+            if root.shared: Note { text: "此连接已获授权使用，目标地址和配置由所属设备管理。"; }
+            if !root.shared: EditorField { title: "设备侧目标地址"; hint: "设备实际监听的 IP 和端口，例如 127.0.0.1:3389。";
                 EditorInput { text <=> root.target; input-label: "目标地址"; placeholder: "IP 或主机名:端口"; read-only: !root.editable; enabled: !root.busy; }
             }
             // 启用状态只是当前表单草稿，点击底部保存后才会提交到服务端。
@@ -59,6 +62,7 @@ export component TunnelEditor inherits ScrollView {
                 if root.forced: Note { text: "整台设备仅本人访问"; }
                 if !root.forced: ChoiceField { height: 40px; model: ["仅本人访问", "公开"]; current-index <=> root.visibility; enabled: root.editable && !root.busy; accessible-label: "访问方式"; }
             }
+            if root.draft && root.visibility == 1: Note { text: "公开后仍受服务端白名单限制，由管理员授权账号、设备或来源 IP。"; }
             if root.draft && !root.forced && (!(root.can-private || root.guest) || root.visibility == 1): EditorField { title: root.kind == 1 ? "子域名" : "公开端口";
                 EditorInput { text <=> root.port; input-label: root.kind == 1 ? "子域名" : "公开端口"; read-only: !root.editable; enabled: !root.busy; }
             }
@@ -68,7 +72,7 @@ export component TunnelEditor inherits ScrollView {
         // 常用操作与编辑区域分组，低频诊断信息和危险操作默认收起。
         HorizontalLayout { spacing: 8px;
             Action { name: "快速打开"; height: 36px; horizontal-stretch: 1; available: !root.busy && !root.draft && root.status == "运行中"; opacity: self.available ? 1 : 0.45; invoke => { root.action("open"); } }
-            if !root.draft: Action { name: root.favorite ? "取消收藏" : "收藏"; height: 36px; available: !root.busy; invoke => { root.action("favorite"); } }
+            if !root.draft && !root.shared: Action { name: root.favorite ? "取消收藏" : "收藏"; height: 36px; available: !root.busy; invoke => { root.action("favorite"); } }
             Action { name: root.more ? "收起" : "更多"; height: 36px; available: !root.busy; invoke => { root.more = !root.more; } }
         }
         if root.more: VerticalLayout { spacing: 12px;

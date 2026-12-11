@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Ele-W/oryumo/v2/internal/auth"
+	"github.com/Ele-W/oryumo/v2/internal/desktopnet"
 	"github.com/Ele-W/oryumo/v2/internal/domain"
 	"github.com/Ele-W/oryumo/v2/internal/localagent"
 	_ "modernc.org/sqlite"
@@ -129,6 +130,7 @@ func (a *App) saveDraft(req bridgeRequest) error {
 		res, err = db.Exec("DELETE FROM drafts WHERE id=? AND version=? AND sending=0", d.RequestID, d.Version)
 	case "PATCH":
 		prior.Name = d.Name
+		prior.Private = d.Private
 		prior.Target = d.Target
 		prior.Enabled = d.Enabled
 		// 发布失败时也可重新选择公开端口或子域名。
@@ -240,18 +242,29 @@ func (a *App) workspaceDrafts(publish bool, privateCapable ...bool) ([]localDraf
 			continue
 		}
 		d.DeviceID = device
-		// 不能把私密草稿发给可能忽略权限字段的老服务端。
-		if d.Private && (len(privateCapable) == 0 || !privateCapable[0]) {
+		// 无账号时使用本设备身份发布；先协商服务端能力，旧服务端仍保留本机草稿。
+		guest := origin == ""
+		publicationOrigin := origin
+		if guest && device != "" {
+			w, e := a.GetTunnelWorkspace(d.Source)
+			if e != nil || !w.Management {
+				d.Problem = "设备未能发布，请检查连接并升级支持设备管理的服务端"
+				result = append(result, d)
+				continue
+			}
+			publicationOrigin = bound
+		} else if d.Private && (len(privateCapable) == 0 || !privateCapable[0]) {
 			d.Problem = "需要支持私密访问的服务端"
 			result = append(result, d)
 			continue
 		}
-		if origin == "" || !publish || device == "" {
+		if (!guest && !publish) || device == "" {
+			d.Problem = "设备接入后自动发布，无需登录账号"
 			result = append(result, d)
 			continue
 		}
 		// 在发请求前持久化目标和发送状态，崩溃重启仍会重用同一请求标识。
-		claim, err := db.Exec("UPDATE drafts SET sending=1,origin=?,device=? WHERE id=? AND version=? AND (origin='' OR (origin=? AND device=?))", origin, device, d.RequestID, d.Version, origin, device)
+		claim, err := db.Exec("UPDATE drafts SET sending=1,origin=?,device=? WHERE id=? AND version=? AND (origin='' OR (origin=? AND device=?))", publicationOrigin, device, d.RequestID, d.Version, publicationOrigin, device)
 		if err != nil {
 			return nil, err
 		}
@@ -264,7 +277,13 @@ func (a *App) workspaceDrafts(publish bool, privateCapable ...bool) ([]localDraf
 		}
 		d.Locked = true
 		payload, _ := json.Marshal(d.TunnelInput)
-		reply, sendErr := a.Request("POST", "/tunnels", string(payload))
+		var reply desktopnet.Response
+		var sendErr error
+		if guest {
+			reply, sendErr = a.deviceRequest(d.Source, "POST", "/agent/tunnels", string(payload))
+		} else {
+			reply, sendErr = a.Request("POST", "/tunnels", string(payload))
+		}
 		var created domain.Tunnel
 		if sendErr == nil && ((reply.Status == 201 && json.Unmarshal([]byte(reply.Body), &created) == nil && created.DeviceID == device && len(created.ID) == 64) || reply.Status == 410) {
 			if _, err = db.Exec("DELETE FROM drafts WHERE id=? AND version=?", d.RequestID, d.Version); err != nil {
